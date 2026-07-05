@@ -2357,7 +2357,6 @@ plugins: [{
                 this.populateTestDropdowns();
             }
 
-            // 2. ฟังก์ชัน Login & Logout
             async handleLogin(e) {
     e.preventDefault();
     const u = document.getElementById('loginUsername').value;
@@ -2366,40 +2365,26 @@ plugins: [{
     
     this.showLoader();
 
-    // ==========================================
-    // 🚧 ระบบล็อกอินสำรอง (Mock Login) ใช้ทดสอบชั่วคราว
-    // ==========================================
-    if (u === 'admin' && p === 'admin1234') {
-        const userData = { id: 'admin-mock-id', username: 'admin', full_name: 'System Administrator (Offline)', role: 'Admin' };
-        localStorage.setItem('iqc_session_user', JSON.stringify(userData));
-        this.state.currentUser = userData;
-        this.state.currentRole = 'Admin';
-        
-        document.getElementById('loginScreen').classList.add('hidden');
-        document.getElementById('customLoginForm').reset();
-        
-        this.setupAppAfterLogin();
-        this.hideLoader();
-        return; // จบการทำงาน ไม่ต้องไปเรียก API Supabase
-    }
-    // ==========================================
-
-    // โค้ดสำหรับต่อ Supabase (จะทำงานเมื่อไม่เข้าเงื่อนไขด้านบน)
     try {
+        // ดึงข้อมูลจาก Supabase โดยตรง
         const { data, error } = await dbClient
             .from('system_users')
             .select('*')
             .eq('username', u)
-            .eq('password', p)
+            .eq('password', p) // ในอนาคตควรใช้การตรวจสอบ Hash
             .eq('is_active', true)
             .single();
 
         if (error || !data) {
+            // หากดึงไม่ได้ ให้แสดง Error
+            console.error("Login Failed:", error);
             errorMsg.classList.remove('hidden');
         } else {
+            // สำเร็จ! บันทึก Session และเข้าสู่ระบบ
             errorMsg.classList.add('hidden');
             const userData = { id: data.id, username: data.username, full_name: data.full_name, role: data.role };
             localStorage.setItem('iqc_session_user', JSON.stringify(userData));
+            
             this.state.currentUser = userData;
             this.state.currentRole = data.role;
             
@@ -2408,12 +2393,12 @@ plugins: [{
             this.setupAppAfterLogin();
         }
     } catch (err) {
-        console.error('Login error:', err);
-        errorMsg.classList.remove('hidden');
+        console.error('Connection Error:', err);
+        alert("ไม่สามารถเชื่อมต่อฐานข้อมูลได้ (Offline Mode/Network Issue)");
+    } finally {
+        this.hideLoader();
     }
-    this.hideLoader();
 }
-
 
             handleLogout() {
                 if (confirm('คุณต้องการออกจากระบบใช่หรือไม่?')) {
