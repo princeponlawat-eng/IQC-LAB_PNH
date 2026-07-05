@@ -1,0 +1,2548 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IQC Master - ระบบบริหารจัดการการควบคุมคุณภาพภายในห้องปฏิบัติการ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        body {
+            font-family: 'Kanit', sans-serif;
+            background-color: #f8fafc;
+        }
+        .sidebar-active {
+            background-color: #1e293b;
+            border-left: 4px solid #3b82f6;
+            color: #ffffff;
+        }
+        .loader-overlay {
+            background-color: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(2px);
+        }
+        @media print {
+            .no-print { display: none !important; }
+            .print-area { width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
+        }
+    </style>
+</head>
+<body class="overflow-x-hidden">
+
+    <div id="globalLoader" class="fixed inset-0 z-50 flex flex-col items-center justify-center loader-overlay hidden">
+        <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+        <p class="mt-4 text-sm font-medium text-slate-700 animate-pulse">กำลังประมวลผลข้อมูลทางห้องปฏิบัติการ...</p>
+    </div>
+    <div id="loginScreen" class="fixed inset-0 z-[200] bg-slate-900 flex flex-col items-center justify-center bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-full max-w-md border-t-4 border-blue-600">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                    <i data-lucide="microscope" class="w-8 h-8"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800">IQC LAB MASTER</h2>
+                <p class="text-sm text-slate-500 mt-1">เข้าสู่ระบบด้วยชื่อผู้ใช้งาน</p>
+            </div>
+            
+            <form id="customLoginForm" onsubmit="appEngine.handleLogin(event)" class="space-y-5">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้งาน (Username)</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i data-lucide="user" class="w-4 h-4 text-slate-400"></i>
+                        </div>
+                        <input type="text" id="loginUsername" class="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none" required>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน (Password)</label>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <i data-lucide="lock" class="w-4 h-4 text-slate-400"></i>
+                        </div>
+                        <input type="password" id="loginPassword" class="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-600 focus:border-blue-600 outline-none" required>
+                    </div>
+                </div>
+                <div id="loginErrorMsg" class="hidden text-rose-600 text-xs text-center font-medium bg-rose-50 p-2 rounded">
+                    ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกระงับ
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg transition-colors flex items-center justify-center space-x-2">
+                    <span>เข้าสู่ระบบ</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+        </div>
+        <div class="mt-8 text-slate-400 text-xs">IQC Management System v2.4.0</div>
+    </div>
+    <div class="min-h-screen flex flex-col md:flex-row">
+        
+        <aside class="w-full md:w-64 bg-slate-900 text-slate-300 flex flex-col no-print">
+            <div class="p-5 border-b border-slate-800 flex items-center space-x-3">
+                <div class="p-2 bg-blue-600 text-white rounded-lg">
+                    <i data-lucide="shield-check" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-white text-base tracking-wide">IQC LAB MASTER</h1>
+                    <p class="text-xs text-blue-400 font-light">ISO 15189 Compliance</p>
+                </div>
+            </div>
+            
+            <div class="p-4 border-b border-slate-800 bg-slate-950/40">
+                <label class="block text-xs text-slate-500 mb-1 uppercase tracking-wider">สิทธิ์ผู้ใช้งานปัจจุบัน</label>
+                <div class="relative">
+                    <div class="p-4 border-b border-slate-800 bg-slate-950/40">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-white text-sm font-medium" id="sidebarUserName">...</div>
+                        <div class="text-blue-400 text-[10px] uppercase font-bold tracking-wider mt-0.5" id="sidebarUserRole">...</div>
+                    </div>
+                    <button onclick="appEngine.handleLogout()" class="text-slate-400 hover:text-rose-500 transition-colors bg-slate-800 p-2 rounded-lg" title="ออกจากระบบ">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <button onclick="appEngine.switchMenu('user-management')" id="btn-menu-user-management" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white hidden">
+                <i data-lucide="users" class="w-4 h-4"></i>
+                <span>จัดการผู้ใช้งาน (Admin)</span>
+            </button>
+                    <div class="absolute inset-y-0 right-0 flex items-center pr-2 pointer-events-none text-slate-400">
+                        <i data-lucide="chevron-down" class="w-3 h-3"></i>
+                    </div>
+                </div>
+            </div>
+
+            <nav class="flex-1 px-3 py-4 space-y-1">
+                <button onclick="appEngine.switchMenu('dashboard')" id="btn-menu-dashboard" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white sidebar-active">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>แผงควบคุมหลัก (Dashboard)</span>
+                </button>
+                <button onclick="appEngine.switchMenu('plan')" id="btn-menu-plan" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                    <span>แผนการควบคุมคุณภาพ</span>
+                </button>
+                <button onclick="appEngine.switchMenu('log-result')" id="btn-menu-log-result" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="beaker" class="w-4 h-4"></i>
+                    <span>บันทึกผลการทดสอบ IQC</span>
+                </button>
+                <button onclick="appEngine.switchMenu('data-analysis')" id="btn-menu-data-analysis" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="line-chart" class="w-4 h-4"></i>
+                    <span>การวิเคราะห์ผลควบคุมคุณภาพ</span>
+                </button>
+                <button onclick="appEngine.switchMenu('corrective-actions')" id="btn-menu-corrective-actions" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="wrench" class="w-4 h-4"></i>
+                    <span>บันทึกปฏิบัติการแก้ไข (CA)</span>
+                </button>
+                <button onclick="appEngine.switchMenu('reports')" id="btn-menu-reports" class="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm transition-all text-slate-400 hover:bg-slate-800 hover:text-white">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                    <span>รายงาน & การส่งออกข้อมูล</span>
+                </button>
+            </nav>
+            
+            <div class="p-4 border-t border-slate-800 text-center text-xs text-slate-500">
+                <span>เวอร์ชันระบบ 2.4.0 (Build 2026)</span>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col min-w-0 bg-slate-50">
+            
+            <header class="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-6 no-print">
+                <div class="flex items-center space-x-4">
+                    <h2 id="currentPageTitle" class="text-lg font-semibold text-slate-800">แดชบอร์ดภาพรวมการควบคุมคุณภาพ</h2>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="flex flex-col text-right">
+                        <span class="text-sm font-medium text-slate-700" id="currentUserNameDisp">Lab Analyst - Level II</span>
+                        <span class="text-xs text-slate-400" id="currentUserRoleDisp">Role: Supervisor</span>
+                    </div>
+                    <div class="w-10 h-10 bg-slate-100 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 font-bold">
+                        MT
+                    </div>
+                </div>
+            </header>
+
+            <div class="flex-1 p-6 print-area">
+
+                <section id="view-dashboard" class="space-y-6">
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-4 items-center justify-between no-print">
+                        <div class="flex flex-wrap gap-3 items-center">
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">กรองตามงาน (Section)</label>
+                                <select id="dashFilterSection" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.renderDashboard()">
+                                    <option value="all">-- งานทั้งหมด --</option>
+                                    <option value="1">Clinical Chemistry</option>
+                                    <option value="2">Hematology</option>
+                                    <option value="3">Microscopy</option>
+                                    <option value="4">Immunology</option>
+                                    <option value="5">Microbiology</option>
+                                    <option value="6">Blood bank</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">กรองตามปี (Year)</label>
+                                <select id="dashFilterYear" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.renderDashboard()">
+                                    <option value="all">-- ปีทั้งหมด --</option>
+                                    <option value="2026">2026</option>
+                                    <option value="2025">2025</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+                        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                            <div class="p-3 bg-blue-50 text-blue-600 rounded-lg"><i data-lucide="database" class="w-6 h-6"></i></div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium uppercase">ผล IQC ทั้งหมด</p>
+                                <h3 class="text-2xl font-bold text-slate-800" id="statTotal">0</h3>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                            <div class="p-3 bg-emerald-50 text-emerald-600 rounded-lg"><i data-lucide="check-circle" class="w-6 h-6"></i></div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium uppercase">In Control</p>
+                                <h3 class="text-2xl font-bold text-slate-800" id="statInControl">0</h3>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                            <div class="p-3 bg-rose-50 text-rose-600 rounded-lg"><i data-lucide="alert-triangle" class="w-6 h-6"></i></div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium uppercase">Out of Control</p>
+                                <h3 class="text-2xl font-bold text-slate-800" id="statOutControl">0</h3>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                            <div class="p-3 bg-emerald-100 text-emerald-800 rounded-lg"><i data-lucide="trending-up" class="w-6 h-6"></i></div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium uppercase">ร้อยละ In Control</p>
+                                <h3 class="text-2xl font-bold text-slate-800" id="statPctIn">0%</h3>
+                            </div>
+                        </div>
+                        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center space-x-4">
+                            <div class="p-3 bg-rose-100 text-rose-800 rounded-lg"><i data-lucide="trending-down" class="w-6 h-6"></i></div>
+                            <div>
+                                <p class="text-xs text-slate-500 font-medium uppercase">ร้อยละ Out of Control</p>
+                                <h3 class="text-2xl font-bold text-slate-800" id="statPctOut">0%</h3>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                            <div class="flex items-center justify-between mb-4">
+                                <h4 class="font-semibold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="history" class="w-4 h-4 text-blue-600"></i>
+                                    <span>รายการผลการทดสอบล่าสุด 10 รายการ</span>
+                                </h4>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                        <tr>
+                                            <th class="p-3 font-medium">วัน-เวลาทดสอบ</th>
+                                            <th class="p-3 font-medium">รายการทดสอบ</th>
+                                            <th class="p-3 font-medium">เครื่องมือ / Lot</th>
+                                            <th class="p-3 font-medium text-center">สถานะรวม</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashRecentLogsTable" class="text-slate-600 divide-y divide-slate-100">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                            <div class="flex items-center justify-between mb-4">
+                                <h4 class="font-semibold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="activity" class="w-4 h-4 text-rose-600"></i>
+                                    <span>Westgard Violations 10 รายการล่าสุด</span>
+                                </h4>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-rose-50/50 text-rose-900 uppercase border-b border-rose-100">
+                                        <tr>
+                                            <th class="p-3 font-medium">การทดสอบ</th>
+                                            <th class="p-3 font-medium">ระดับสิ่งควบคุม</th>
+                                            <th class="p-3 font-medium">กฎที่ละเมิด</th>
+                                            <th class="p-3 font-medium">วันที่</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashNumericViolationsTable" class="text-slate-600 divide-y divide-slate-100">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 xl:col-span-2">
+                            <div class="flex items-center justify-between mb-4">
+                                <h4 class="font-semibold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="alert-circle" class="w-4 h-4 text-amber-600"></i>
+                                    <span>Qualitative Violations (เชิงคุณภาพ) 10 รายการล่าสุด</span>
+                                </h4>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-amber-50/50 text-amber-900 uppercase border-b border-amber-100">
+                                        <tr>
+                                            <th class="p-3 font-medium">รายการทดสอบ</th>
+                                            <th class="p-3 font-medium">ชุดตรวจ / Lot</th>
+                                            <th class="p-3 font-medium">ผลวิเคราะห์จริง</th>
+                                            <th class="p-3 font-medium">ค่าควบคุมเป้าหมาย</th>
+                                            <th class="p-3 font-medium">วันเวลา</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dashQualitativeViolationsTable" class="text-slate-600 divide-y divide-slate-100">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+                <section id="view-plan" class="space-y-6 hidden">
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                        
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 h-fit">
+                            <h3 class="text-sm font-semibold text-slate-800 mb-4 flex items-center space-x-2 border-b border-slate-100 pb-2">
+                                <i data-lucide="plus-circle" class="w-4 h-4 text-blue-600"></i>
+                                <span id="formPlanTitle">เพิ่มแผนการควบคุมคุณภาพใหม่</span>
+                            </h3>
+                            <form id="iqcPlanForm" class="space-y-4" onsubmit="appEngine.savePlan(event)">
+                                <input type="hidden" id="planFormId" value="">
+                                
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">งาน (Section) *</label>
+                                    <select id="planSection" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" required>
+                                        <option value="1">Clinical Chemistry</option>
+                                        <option value="2">Hematology</option>
+                                        <option value="3">Microscopy</option>
+                                        <option value="4">Immunology</option>
+                                        <option value="5">Microbiology</option>
+                                        <option value="6">Blood bank</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">รายการทดสอบ (Test Name) *</label>
+                                    <input type="text" id="planTestName" placeholder="เช่น Glucose, HbA1c, Anti-HIV" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" required />
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">ประเภทผลการทดสอบ *</label>
+                                    <select id="planTestType" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.handlePlanTypeChange(this.value)" required>
+                                        <option value="numeric">Numeric / Quantitative (เชิงปริมาณ)</option>
+                                        <option value="text">Text / Qualitative (เชิงคุณภาพ)</option>
+                                    </select>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                    <div class="md:col-span-1">
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">เครื่องมือ / ชุดตรวจ</label>
+                                        <input type="text" id="planReagentName" placeholder="เช่น Alinity, Vitros" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">Reagent Lot No.</label>
+                                        <input type="text" id="planReagentLot" placeholder="Lot" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">วันหมดอายุ Reagent</label>
+                                        <input type="date" id="planReagentExp" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2">
+                                    </div>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">จำนวนระดับสิ่งควบคุมคุณภาพ (Control Levels) *</label>
+                                    <select id="planLevelCount" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.generatePlanLevelInputs(parseInt(this.value))" required>
+                                        <option value="1">1 Level</option>
+                                        <option value="2" selected>2 Level</option>
+                                        <option value="3">3 Level</option>
+                                    </select>
+                                </div>
+
+                                <div id="dynamicPlanLevelsContainer" class="space-y-3 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                                </div>
+
+                                <div class="flex space-x-2 pt-2">
+                                    <button type="button" onclick="appEngine.resetPlanForm()" class="w-1/3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium text-xs py-2 rounded-lg transition-colors">ล้างค่าฟอร์ม</button>
+                                    <button type="submit" class="w-2/3 bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs py-2 rounded-lg transition-colors shadow-sm">บันทึกแผนงาน</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 xl:col-span-2 flex flex-col">
+                            <div class="flex flex-wrap items-center justify-between gap-4 mb-4 pb-2 border-b border-slate-100">
+                                <h3 class="text-sm font-semibold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="table" class="w-4 h-4 text-slate-600"></i>
+                                    <span>แผนการควบคุมคุณภาพทั้งหมดในระบบ</span>
+                                </h3>
+                                <div class="flex space-x-2">
+                                    <select id="tableFilterSection" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-1.5 focus:outline-none" onchange="appEngine.renderPlansTable()">
+                                        <option value="all">ทุกงาน</option>
+                                        <option value="1">Clinical Chemistry</option>
+                                        <option value="2">Hematology</option>
+                                        <option value="3">Microscopy</option>
+                                        <option value="4">Immunology</option>
+                                        <option value="5">Microbiology</option>
+                                        <option value="6">Blood bank</option>
+                                    </select>
+                                    <select id="tableFilterYear" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-1.5 focus:outline-none" onchange="appEngine.renderPlansTable()">
+                                        <option value="all">ทุกปี</option>
+                                        <option value="2026">2026</option>
+                                        <option value="2025">2025</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto flex-1">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                        <tr>
+                                            <th class="p-3 font-medium">งาน</th>
+                                            <th class="p-3 font-medium">ชื่อการทดสอบ</th>
+                                            <th class="p-3 font-medium">ประเภทผล</th>
+                                            <th class="p-3 font-medium">เครื่องมือ/น้ำยา</th>
+                                            <th class="p-3 font-medium">จำนวนระดับ</th>
+                                            <th class="p-3 font-medium text-right">การจัดการ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="plansIndexTableBody" class="text-slate-600 divide-y divide-slate-100">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+                <section id="view-log-result" class="space-y-6 hidden">
+                    <div class="flex flex-wrap border-b border-slate-200 gap-1 bg-white p-2 rounded-xl border shadow-sm">
+                        <button onclick="appEngine.switchSectionTab(1)" id="sectab-1" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors bg-blue-600 text-white">1. Clinical Chemistry</button>
+                        <button onclick="appEngine.switchSectionTab(2)" id="sectab-2" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors text-slate-600 hover:bg-slate-100">2. Hematology</button>
+                        <button onclick="appEngine.switchSectionTab(3)" id="sectab-3" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors text-slate-600 hover:bg-slate-100">3. Microscopy</button>
+                        <button onclick="appEngine.switchSectionTab(4)" id="sectab-4" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors text-slate-600 hover:bg-slate-100">4. Immunology</button>
+                        <button onclick="appEngine.switchSectionTab(5)" id="sectab-5" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors text-slate-600 hover:bg-slate-100">5. Microbiology</button>
+                        <button onclick="appEngine.switchSectionTab(6)" id="sectab-6" class="px-4 py-2 rounded-lg text-xs font-medium transition-colors text-slate-600 hover:bg-slate-100">6. Blood Bank</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                        
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 xl:col-span-1 h-fit">
+                            <h3 class="text-sm font-semibold text-slate-800 mb-4 border-b pb-2 flex items-center space-x-2">
+                                <i data-lucide="file-plus" class="w-4 h-4 text-emerald-600"></i>
+                                <span>ฟอร์มบันทึกผลการวิเคราะห์ IQC</span>
+                            </h3>
+                            <form id="iqcResultLoggingForm" class="space-y-4" onsubmit="appEngine.saveIqcResult(event)">
+                                <input type="hidden" id="logResultFormId" value="">
+                                
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">เลือกรายการทดสอบ (Test Name) *</label>
+                                    <select id="logFormPlanSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.handleLogTestSelect(this.value)" required>
+                                    </select>
+                                </div>
+
+                                <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs space-y-1 text-slate-600" id="logFormPlanMetadata">
+                                    <p><b>เครื่องมือ/ชุดตรวจ:</b> <span id="metaReagentName">-</span></p>
+                                    <p><b>Lot No:</b> <span id="metaReagentLot">-</span> | <b>วันหมดอายุ:</b> <span id="metaReagentExp">-</span></p>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">วันที่และเวลาที่ทำการทดสอบ *</label>
+                                        <input type="datetime-local" id="logDateTime" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2" required>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-600 mb-1">ผู้บันทึกผล (Operator) *</label>
+                                        <input type="text" id="logOperator" placeholder="ชื่อ-นามสกุล" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2" required>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-3">
+                                    <h4 class="text-xs font-semibold text-slate-700">ผลการควบคุมคุณภาพรายระดับ (Control Levels Result)</h4>
+                                    <div id="dynamicLogLevelsContainer" class="space-y-3">
+                                    </div>
+                                </div>
+
+                                <div id="conditionalCorrectiveActionContainer" class="hidden border-2 border-rose-300 bg-rose-50/40 p-4 rounded-xl space-y-4 animate-fadeIn">
+                                    <div class="bg-rose-600 text-white p-2.5 rounded-lg text-xs font-medium flex items-center space-x-2">
+                                        <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+                                        <span>ตรวจพบสถานะ Out of Control - โปรดบันทึกเอกสารมาตรการแก้ไข (ISO 15189)</span>
+                                    </div>
+                                    
+                                    <div class="bg-white p-2.5 rounded-lg border border-rose-200 text-xs text-rose-800 font-medium">
+                                        ⚠️ รายการระดับที่ไม่ผ่านเกณฑ์ (Failed Levels): <span id="failedLevelsListCallout" class="underline">Level 1</span>
+                                    </div>
+
+                                    <div class="text-xs font-semibold text-slate-800 uppercase tracking-wider border-b border-rose-200 pb-1">บันทึกปฏิบัติการแก้ไข (Corrective Action Form)</div>
+                                    
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+                                        <div>
+                                            <label class="block text-slate-600 mb-0.5">Assay Reagent (Lot No:)</label>
+                                            <input type="text" id="caReagentLot" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-slate-600 mb-0.5">Assay Reagent (Exp. Date)</label>
+                                            <input type="date" id="caReagentExp" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-slate-600 mb-0.5">Calibration Last Date</label>
+                                            <input type="date" id="caCalLast" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-slate-600 mb-0.5">Calibration Due Date</label>
+                                            <input type="date" id="caCalDue" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-slate-600 mb-0.5">Control Sample No.</label>
+                                            <input type="text" id="caSampleNo" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-slate-600 mb-0.5">Control Exp. Date</label>
+                                            <input type="date" id="caSampleExp" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-700 mb-1">สาเหตุความล้มเหลว (Cause of Failure) *</label>
+                                        <select id="caCauseSelect" class="w-full border-slate-300 rounded text-xs p-1.5 focus:outline-none" onchange="appEngine.toggleCaOtherInput('caCauseSelect', 'caCauseOtherWrapper')">
+                                            <option value="1-2s">การแจ้งเตือนกฎ 1-2s</option>
+                                            <option value="1-3s">ละเมิดกฎรุนแรง 1-3s (Reject)</option>
+                                            <option value="Shift">ระบบเกิดข้อผิดพลาดแบบเป็นระบบ (Shift)</option>
+                                            <option value="Trend">แนวโน้มการเปลี่ยนแปลงต่อเนื่อง (Trend)</option>
+                                            <option value="Other">Other (โปรดระบุสาเหตุอื่นๆ)</option>
+                                        </select>
+                                        <div id="caCauseOtherWrapper" class="mt-2 hidden">
+                                            <textarea id="caCauseOtherText" placeholder="ระบุสาเหตุอื่นๆ โดยละเอียด..." class="w-full border-slate-300 rounded text-xs p-1.5" rows="2"></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-700 mb-1">การดำเนินการแก้ไข (Corrective Action Taken) *</label>
+                                        <select id="caActionSelect" class="w-full border-slate-300 rounded text-xs p-1.5 focus:outline-none" onchange="appEngine.toggleCaOtherInput('caActionSelect', 'caActionOtherWrapper')">
+                                            <option value="ทดสอบ QC sample ซ้ำ">ทดสอบ QC sample ซ้ำ</option>
+                                            <option value="เปลี่ยน QC sample ขวดใหม่">เปลี่ยน QC sample ขวดใหม่</option>
+                                            <option value="ทํา Calibration ใหม่">ทํา Calibration ใหม่</option>
+                                            <option value="ทํา maintenance เครื่อง">ทํา maintenance เครื่อง</option>
+                                            <option value="เปลี่ยน Assay reagent กล่องใหม่ (Lot No. เดิม)">เปลี่ยน Assay reagent กล่องใหม่ (Lot No. เดิม)</option>
+                                            <option value="เปลี่ยน Assay reagent Lot No. ใหม่">เปลี่ยน Assay reagent Lot No. ใหม่</option>
+                                            <option value="Other">Other (โปรดระบุการดำเนินการอื่นๆ)</option>
+                                        </select>
+                                        <div id="caActionOtherWrapper" class="mt-2 hidden">
+                                            <textarea id="caActionOtherText" placeholder="ระบุการดำเนินการแก้ไขอื่นๆ..." class="w-full border-slate-300 rounded text-xs p-1.5" rows="2"></textarea>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-700 mb-0.5">ผลการดำเนินการ การแก้ไข และการป้องกัน *</label>
+                                        <textarea id="caNarrative" placeholder="บรรยายรายละเอียดเชิงลึกและมาตรการป้องกันเพื่อหลีกเลี่ยงการเกิดซ้ำ..." class="w-full border-slate-300 rounded text-xs p-1.5" rows="3"></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label class="block text-xs font-medium text-slate-700 mb-0.5">อัพโหลดหลักฐาน / กราฟความล้มเหลว (บีบอัดไฟล์อัตโนมัติ)</label>
+                                        <input type="file" id="caImageUpload" accept="image/*" class="w-full text-xs block bg-white border rounded" onchange="appEngine.handleCompressedImageUpload(this)">
+                                        <input type="hidden" id="caUploadedImageUrl" value="">
+                                        <div id="imagePreviewContainer" class="mt-2 hidden">
+                                            <img id="caImagePreview" src="" alt="Evidence Preview" class="max-h-32 border rounded shadow-sm mx-auto">
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-2 gap-2 text-xs pt-2 border-t border-rose-200">
+                                        <div>
+                                            <label class="block text-slate-500 text-[10px] uppercase">ผู้บันทึกมาตรการแก้ไข</label>
+                                            <input type="text" id="caOperatorSign" placeholder="ชื่อผู้บันทึก" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-slate-500 text-[10px] uppercase">หัวหน้า/ผู้ตรวจสอบ (Supervisor)</label>
+                                            <input type="text" id="caSupervisorSign" placeholder="ผู้ตรวจสอบอนุมัติ" class="w-full border-slate-300 rounded p-1 text-xs">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs py-2.5 rounded-lg transition-colors shadow-sm flex items-center justify-center space-x-1">
+                                    <i data-lucide="check" class="w-4 h-4"></i>
+                                    <span>บันทึกผลและยืนยันข้อมูลความถูกต้อง</span>
+                                </button>
+                                <button type="button" onclick="appEngine.resetLogForm()" class="w-full mt-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-medium text-xs py-2.5 rounded-lg transition-colors">
+                                    ยกเลิก / ล้างค่า
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 xl:col-span-2 flex flex-col">
+                            <div class="flex flex-wrap items-center justify-between gap-4 mb-4 pb-2 border-b border-slate-100">
+                                <h3 class="text-sm font-semibold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="list" class="w-4 h-4 text-slate-600"></i>
+                                    <span>ประวัติรายการบันทึกผลประจำสายงาน</span>
+                                </h3>
+                                <div class="flex space-x-2">
+                                    <select id="sectionLogFilterYear" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-2 py-1" onchange="appEngine.renderSectionLogsTable()">
+                                        <option value="all">ทุกปี</option>
+                                        <option value="2026">2026</option>
+                                    </select>
+                                    <select id="sectionLogFilterTest" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-2 py-1" onchange="appEngine.renderSectionLogsTable()">
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto flex-1">
+                                <table class="w-full text-left text-xs">
+                                    <thead class="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                        <tr>
+                                            <th class="p-3 font-medium">วัน-เวลา</th>
+                                            <th class="p-3 font-medium">ชื่อการทดสอบ</th>
+                                            <th class="p-3 font-medium">ผลการวิเคราะห์รายระดับ</th>
+                                            <th class="p-3 font-medium text-center">ประเมิน</th>
+                                            <th class="p-3 font-medium text-right">การจัดการ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="sectionLogsTableBody" class="text-slate-600 divide-y divide-slate-100">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+                <section id="view-data-analysis" class="space-y-6 hidden">
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-4 items-center justify-between">
+                        <div class="flex flex-wrap gap-3 items-center">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">เลือกแผนงานการทดสอบ *</label>
+                                <select id="analysisPlanSelect" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.loadAnalysisView(this.value)">
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">ระดับสิ่งควบคุมคุณภาพ</label>
+                                <select id="analysisLevelSelect" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:ring-1 focus:ring-blue-500 focus:outline-none" onchange="appEngine.updateChartData()">
+                                    <option value="1">Level 1</option>
+                                    <option value="2">Level 2</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">ช่วงวันที่เริ่มต้น</label>
+                                <input type="date" id="analysisStartDate" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2" onchange="appEngine.updateChartData()">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">ช่วงวันที่สิ้นสุด</label>
+                                <input type="date" id="analysisEndDate" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2" onchange="appEngine.updateChartData()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+                        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm xl:col-span-2 flex flex-col">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="text-sm font-semibold text-slate-800 flex items-center space-x-2">
+                                    <i data-lucide="line-chart" class="w-4 h-4 text-blue-600"></i>
+                                    <span>แผนภูมิควบคุมคุณภาพ Levey-Jennings Chart (Quantitative)</span>
+                                </h3>
+                                <div id="westgardAlertBadgeContainer" class="flex flex-wrap gap-1">
+                                </div>
+                            </div>
+                            
+                            <div class="relative flex-1 min-h-[350px] bg-slate-50 p-2 rounded-lg border border-slate-100">
+                                <canvas id="leveyJenningsCanvas"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm xl:col-span-1 space-y-4">
+                            <h3 class="text-sm font-semibold text-slate-800 border-b pb-2 flex items-center space-x-2">
+                                <i data-lucide="calculator" class="w-4 h-4 text-slate-600"></i>
+                                <span>สรุปการคำนวณและข้อมูลทางสถิติ</span>
+                            </h3>
+                            <div class="bg-slate-50 p-4 rounded-xl space-y-2 text-xs text-slate-600">
+                                <div class="flex justify-between"><span>ค่าเฉลี่ยเป้าหมาย (Target Mean):</span><span class="font-bold text-slate-800" id="statTargetMeanDisp">0.00</span></div>
+                                <div class="flex justify-between"><span>ส่วนเบี่ยงเบนเป้าหมาย (Target SD):</span><span class="font-bold text-slate-800" id="statTargetSdDisp">0.00</span></div>
+                                <hr class="border-slate-200 my-2">
+                                <div class="flex justify-between"><span>ค่าเฉลี่ยจริง (Calculated Mean):</span><span class="font-semibold text-blue-600" id="statCalcMeanDisp">0.00</span></div>
+                                <div class="flex justify-between"><span>ส่วนเบี่ยงเบนจริง (Calculated SD):</span><span class="font-semibold text-blue-600" id="statCalcSdDisp">0.00</span></div>
+                                <div class="flex justify-between"><span>สัมประสิทธิ์ความแปรปรวน (%CV):</span><span class="font-semibold text-purple-600" id="statCalcCvDisp">0.00%</span></div>
+                            </div>
+                            
+                            <div id="qualitativeAnalysisPanel" class="hidden space-y-3">
+                                <h4 class="text-xs font-semibold text-slate-700">ผลการประเมินความสอดคล้องเชิงคุณภาพ (Qualitative Consistency)</h4>
+                                <div class="p-3 bg-amber-50 rounded-lg border border-amber-200 text-xs text-amber-800" id="qualAnalysisSummaryText">
+                                    การทดสอบเชิงคุณภาพไม่แสดงผลกราฟ Levey-Jennings แต่แสดงข้อมูลสถิติความถูกต้องผ่านตารางสรุปผล
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="view-corrective-actions" class="space-y-6 hidden">
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-wrap gap-4 items-center justify-between">
+                        <div class="flex flex-wrap gap-3 items-center">
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">กรองตามงาน (Section)</label>
+                                <select id="caFilterSection" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:outline-none" onchange="appEngine.renderCorrectiveActionsTable()">
+                                    <option value="all">-- งานทั้งหมด --</option>
+                                    <option value="1">Clinical Chemistry</option>
+                                    <option value="2">Hematology</option>
+                                    <option value="3">Microscopy</option>
+                                    <option value="4">Immunology</option>
+                                    <option value="5">Microbiology</option>
+                                    <option value="6">Blood bank</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">กรองตามปี (Year)</label>
+                                <select id="caFilterYear" class="bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2 focus:outline-none" onchange="appEngine.renderCorrectiveActionsTable()">
+                                    <option value="all">-- ปีทั้งหมด --</option>
+                                    <option value="2026">2026</option>
+                                    <option value="2025">2025</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 flex flex-col">
+                        <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-100">
+                            <h3 class="text-sm font-semibold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="wrench" class="w-4 h-4 text-slate-600"></i>
+                                <span>รายการปฏิบัติการแก้ไข (Corrective Actions) ทั้งหมด</span>
+                            </h3>
+                        </div>
+                        <div class="overflow-x-auto flex-1">
+                            <table class="w-full text-left text-xs">
+                                <thead class="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                    <tr>
+                                        <th class="p-3 font-medium">วันที่</th>
+                                        <th class="p-3 font-medium">งาน (Section)</th>
+                                        <th class="p-3 font-medium">การทดสอบ (Test)</th>
+                                        <th class="p-3 font-medium">สาเหตุ (Cause)</th>
+                                        <th class="p-3 font-medium">ผู้บันทึก</th>
+                                        <th class="p-3 font-medium text-right">การจัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="caIndexTableBody" class="text-slate-600 divide-y divide-slate-100">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <div id="caDetailModal" class="fixed inset-0 z-[100] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto flex flex-col">
+                        <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 sticky top-0">
+                            <h3 class="font-bold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="file-search" class="w-5 h-5 text-blue-600"></i>
+                                <span>รายละเอียดปฏิบัติการแก้ไข (CA Details)</span>
+                            </h3>
+                            <button onclick="document.getElementById('caDetailModal').classList.add('hidden')" class="text-slate-400 hover:text-rose-600 transition-colors">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                        <div class="p-5 space-y-4 text-sm text-slate-700" id="caModalContent">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="genericDetailModal" class="fixed inset-0 z-[100] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto flex flex-col">
+                        <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 sticky top-0">
+                            <h3 class="font-bold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="info" class="w-5 h-5 text-blue-600"></i>
+                                <span id="genericModalTitle">รายละเอียดข้อมูล</span>
+                            </h3>
+                            <button onclick="document.getElementById('genericDetailModal').classList.add('hidden')" class="text-slate-400 hover:text-rose-600 transition-colors">
+                                <i data-lucide="x" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                        <div class="p-5 space-y-4 text-sm text-slate-700" id="genericModalContent">
+                        </div>
+                    </div>
+                </div>
+
+                <section id="view-reports" class="space-y-6 hidden">
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm no-print space-y-4">
+                        <h3 class="text-sm font-semibold text-slate-800">เกณฑ์การจัดทำรายงานควบคุมคุณภาพห้องปฏิบัติการ</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">เลือกงาน (Section)</label>
+                                <select id="repSection" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2">
+                                    <option value="1">Clinical Chemistry</option>
+                                    <option value="2">Hematology</option>
+                                    <option value="3">Microscopy</option>
+                                    <option value="4">Immunology</option>
+                                    <option value="5">Microbiology</option>
+                                    <option value="6">Blood bank</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">ประเภทช่วงเวลารายงาน</label>
+                                <select id="repPeriodType" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2">
+                                    <option value="daily">รายงานประจำวัน (Daily)</option>
+                                    <option value="monthly" selected>รายงานประจำเดือน (Monthly)</option>
+                                    <option value="yearly">รายงานประจำปี (Yearly)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-500 font-medium mb-1">ประจำปี/เดือน</label>
+                                <input type="month" id="repMonthPicker" value="2026-07" class="w-full bg-slate-50 border border-slate-300 rounded-lg text-xs px-3 py-2">
+                            </div>
+                            <div class="flex items-end space-x-2">
+                                <button onclick="appEngine.generateReportPreview()" class="flex-1 bg-slate-800 hover:bg-slate-900 text-white font-medium text-xs py-2 rounded-lg transition-colors flex items-center justify-center space-x-1">
+                                    <i data-lucide="eye" class="w-4 h-4"></i>
+                                    <span>สร้างพรีวิว</span>
+                                </button>
+                                <button onclick="appEngine.exportExcelFile()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs px-3 py-2 rounded-lg transition-colors" title="Export to Excel">
+                                    <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-3 py-2 rounded-lg transition-colors" title="Print Report / PDF">
+                                    <i data-lucide="printer" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="reportPrintSheet" class="bg-white p-8 rounded-xl border border-slate-200 shadow-sm max-w-4xl mx-auto space-y-6 hidden">
+                        <div class="text-center border-b-2 border-slate-900 pb-4">
+                            <h2 class="text-xl font-bold text-slate-900">รายงานการควบคุมคุณภาพภายในห้องปฏิบัติการ (Internal Quality Control Report)</h2>
+                            <p class="text-sm text-slate-600 mt-1" id="repHeaderMeta">ฝ่ายวิชาการและเทคโนโลยีทางการแพทย์ | เกณฑ์มาตรฐาน ISO 15189:2022</p>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4 text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border">
+                            <p><b>สายงานการทดสอบ (Section):</b> <span id="repDispSection">Clinical Chemistry</span></p>
+                            <p><b>รอบระยะเวลาบันทึก (Period):</b> <span id="repDispPeriod">กรกฎาคม 2026</span></p>
+                            <p><b>วันที่ออกเอกสาร (Export Date):</b> <span id="repDispDate">2026-07-04</span></p>
+                            <p><b>ผู้ออกรายงานความถูกต้อง:</b> <span id="repDispIssuer">MT Supervisor</span></p>
+                        </div>
+
+                        <div>
+                            <h3 class="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-2">1. สรุปผลการประเมินสถานภาพทางสถิติ (Executive Summary)</h3>
+                            <div class="grid grid-cols-4 gap-2 text-center text-xs">
+                                <div class="border p-2 rounded bg-slate-50"><div>จำนวนการทดสอบรวม</div><div class="text-lg font-bold text-slate-800" id="repStatTotal">0</div></div>
+                                <div class="border p-2 rounded bg-emerald-50"><div>In Control</div><div class="text-lg font-bold text-emerald-700" id="repStatIn">0</div></div>
+                                <div class="border p-2 rounded bg-rose-50"><div>Out of Control</div><div class="text-lg font-bold text-rose-700" id="repStatOut">0</div></div>
+                                <div class="border p-2 rounded bg-blue-50"><div>ร้อยละความสอดคล้อง</div><div class="text-lg font-bold text-blue-700" id="repStatPct">0%</div></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <h3 class="text-xs font-semibold text-slate-900 uppercase tracking-wider mb-2">2. ตารางแสดงรายการผล IQC และมาตรการแก้ไขกรณีหลุดเกณฑ์</h3>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-[11px] border-collapse border border-slate-300">
+                                    <thead class="bg-slate-100 text-slate-800 border-b border-slate-300">
+                                        <tr>
+                                            <th class="border border-slate-300 p-2">วันเวลา</th>
+                                            <th class="border border-slate-300 p-2">การทดสอบ</th>
+                                            <th class="border border-slate-300 p-2">ผลลัพธ์ย่อยรายระดับ</th>
+                                            <th class="border border-slate-300 p-2 text-center">ผลลัพธ์รวม</th>
+                                            <th class="border border-slate-300 p-2">สาเหตุและการแก้ไขบันทึก (ISO Corrective Action)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="reportTableRows" class="text-slate-700 divide-y divide-slate-200">
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="pt-12 grid grid-cols-2 gap-8 text-center text-xs">
+                            <div class="space-y-12">
+                                <div class="border-b border-slate-400 w-48 mx-auto"></div>
+                                <p class="text-slate-600">ลงชื่อ ...................................................... ผู้รายงาน<br>( <span id="repSignOperator">MT Analyst Staff</span> )</p>
+                            </div>
+                            <div class="space-y-12">
+                                <div class="border-b border-slate-400 w-48 mx-auto"></div>
+                                <p class="text-slate-600">ลงชื่อ ...................................................... ผู้ตรวจสอบอนุมัติ<br>( <span id="repSignSupervisor">MT Laboratory Supervisor</span> )</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+				<section id="view-user-management" class="space-y-6 hidden">
+                    <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-4 border-b border-slate-100 pb-4">
+                            <h3 class="font-semibold text-slate-800 flex items-center space-x-2">
+                                <i data-lucide="users-cog" class="w-5 h-5 text-blue-600"></i>
+                                <span>จัดการบัญชีผู้ใช้งานระบบ (User Management)</span>
+                            </h3>
+                            <button onclick="appEngine.openUserModal()" class="bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs px-4 py-2 rounded-lg transition-colors flex items-center space-x-1">
+                                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                                <span>เพิ่มผู้ใช้ใหม่</span>
+                            </button>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                    <tr>
+                                        <th class="p-3 font-medium">ชื่อผู้ใช้งาน (Username)</th>
+                                        <th class="p-3 font-medium">ชื่อ-นามสกุล</th>
+                                        <th class="p-3 font-medium">ระดับสิทธิ์ (Role)</th>
+                                        <th class="p-3 font-medium text-center">สถานะ</th>
+                                        <th class="p-3 font-medium text-right">จัดการ</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="userManagementTableBody" class="text-slate-700 divide-y divide-slate-100">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <div id="userFormModal" class="fixed inset-0 z-[100] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div class="bg-white rounded-xl shadow-xl w-full max-w-md flex flex-col">
+                        <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-xl">
+                            <h3 class="font-bold text-slate-800" id="userModalTitle">เพิ่มบัญชีผู้ใช้งานใหม่</h3>
+                            <button onclick="document.getElementById('userFormModal').classList.add('hidden')" class="text-slate-400 hover:text-rose-600"><i data-lucide="x" class="w-5 h-5"></i></button>
+                        </div>
+                        <form id="adminUserForm" onsubmit="appEngine.saveUser(event)" class="p-5 space-y-4">
+                            <input type="hidden" id="adminUserId">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Username (ใช้สำหรับ Login) *</label>
+                                <input type="text" id="adminUsername" class="w-full border border-slate-300 rounded p-2 text-sm" required>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">Password * <span class="text-slate-400 font-normal">(ระบุใหม่เมื่อต้องการเปลี่ยน)</span></label>
+                                <input type="password" id="adminPassword" class="w-full border border-slate-300 rounded p-2 text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-700 mb-1">ชื่อ-นามสกุล (แสดงในรายงาน) *</label>
+                                <input type="text" id="adminFullName" class="w-full border border-slate-300 rounded p-2 text-sm" required>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-700 mb-1">ระดับสิทธิ์ (Role) *</label>
+                                    <select id="adminRole" class="w-full border border-slate-300 rounded p-2 text-sm" required>
+                                        <option value="Staff">Staff (บันทึกผล)</option>
+                                        <option value="Supervisor">Supervisor (ตรวจประเมิน)</option>
+                                        <option value="Admin">Admin (ผู้ดูแลระบบ)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-700 mb-1">สถานะใช้งาน</label>
+                                    <select id="adminIsActive" class="w-full border border-slate-300 rounded p-2 text-sm">
+                                        <option value="true">เปิดใช้งาน (Active)</option>
+                                        <option value="false">ระงับ (Inactive)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg mt-4">บันทึกข้อมูล</button>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const SUPABASE_URL = 'https://sleqedobgbwrulzeeaes.supabase.co';
+        const SUPABASE_ANON_KEY = 'sb_publishable_kgKYL09Rok06Da7lDKmTww_hClqBicp';
+        const dbClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        class LocalAppStateManager {
+            constructor() {
+                this.plans = [
+                    { id: 1, section_id: 1, test_name: 'Glucose', test_type: 'numeric', reagent_name: 'Alinity C GLUC', reagent_lot: 'R1024', reagent_exp_date: '2027-12-31', level_count: 2, is_deleted: false },
+                    { id: 2, section_id: 4, test_name: 'Anti-HIV', test_type: 'text', reagent_name: 'Determine HIV-1/2', reagent_lot: 'H7789', reagent_exp_date: '2027-03-15', level_count: 2, is_deleted: false }
+                ];
+                
+                this.planLevels = [
+                    { id: 1, plan_id: 1, level_number: 1, control_name: 'Lyphochek Normal L1', control_lot: 'N5521', control_exp_date: '2027-06-30', target_mean: 95.0, target_sd: 3.2, target_text: null },
+                    { id: 2, plan_id: 1, level_number: 2, control_name: 'Lyphochek Abnormal L2', control_lot: 'A5522', control_exp_date: '2027-06-30', target_mean: 220.0, target_sd: 6.5, target_text: null },
+                    { id: 3, plan_id: 2, level_number: 1, control_name: 'HIV Neg Control L1', control_lot: 'NEG99', control_exp_date: '2027-02-28', target_mean: null, target_sd: null, target_text: 'Negative' },
+                    { id: 4, plan_id: 2, level_number: 2, control_name: 'HIV Pos Control L2', control_lot: 'POS88', control_exp_date: '2027-02-28', target_mean: null, target_sd: null, target_text: 'Positive' }
+                ];
+
+                this.results = [
+                    { id: 1, plan_id: 1, test_date: '2026-07-01T08:30', overall_status: 'In Control', operator_name: 'สมชาย รักดี', is_deleted: false },
+                    { id: 2, plan_id: 1, test_date: '2026-07-02T08:45', overall_status: 'In Control', operator_name: 'สมชาย รักดี', is_deleted: false },
+                    { id: 3, plan_id: 1, test_date: '2026-07-03T09:00', overall_status: 'Out of Control', operator_name: 'สมชาย รักดี', is_deleted: false },
+                    { id: 4, plan_id: 2, test_date: '2026-07-03T10:15', overall_status: 'In Control', operator_name: 'สมหญิง ยิ้มแย้ม', is_deleted: false },
+                    { id: 5, plan_id: 2, test_date: '2026-07-04T11:00', overall_status: 'Out of Control', operator_name: 'สมหญิง ยิ้มแย้ม', is_deleted: false }
+                ];
+
+                this.resultValues = [
+                    { id: 1, result_id: 1, level_id: 1, result_value_numeric: 94.5, result_value_text: null, performance_status: 'In Control', violation_rule: null },
+                    { id: 2, result_id: 1, level_id: 2, result_value_numeric: 218.0, result_value_text: null, performance_status: 'In Control', violation_rule: null },
+                    
+                    { id: 3, result_id: 2, level_id: 1, result_value_numeric: 96.2, result_value_text: null, performance_status: 'In Control', violation_rule: null },
+                    { id: 4, result_id: 2, level_id: 2, result_value_numeric: 222.1, result_value_text: null, performance_status: 'In Control', violation_rule: null },
+                    
+                    { id: 5, result_id: 3, level_id: 1, result_value_numeric: 106.0, result_value_text: null, performance_status: 'Out of Control', violation_rule: '1-3s' },
+                    { id: 6, result_id: 3, level_id: 2, result_value_numeric: 221.0, result_value_text: null, performance_status: 'In Control', violation_rule: null },
+                    
+                    { id: 7, result_id: 4, level_id: 3, result_value_numeric: null, result_value_text: 'Negative', performance_status: 'In Control', violation_rule: null },
+                    { id: 8, result_id: 4, level_id: 4, result_value_numeric: null, result_value_text: 'Positive', performance_status: 'In Control', violation_rule: null },
+                    
+                    { id: 9, result_id: 5, level_id: 3, result_value_numeric: null, result_value_text: 'Positive', performance_status: 'Out of Control', violation_rule: 'Qualitative Mismatch' },
+                    { id: 10, result_id: 5, level_id: 4, result_value_numeric: null, result_value_text: 'Positive', performance_status: 'In Control', violation_rule: null }
+                ];
+
+                this.correctiveActions = [
+                    {
+                        id: 1,
+                        result_id: 3,
+                        action_date: '2026-07-03',
+                        assay_reagent_lot: 'R1024',
+                        assay_reagent_exp: '2027-12-31',
+                        last_calibration_date: '2026-05-01',
+                        due_calibration_date: '2026-11-01',
+                        sample_no: 'N5521',
+                        sample_exp_date: '2027-06-30',
+                        cause_of_failure: '1-3s',
+                        cause_of_failure_other: '',
+                        corrective_action_taken: 'เปลี่ยน QC sample ขวดใหม่',
+                        corrective_action_other: '',
+                        action_narrative: 'พบว่าขวดสารควบคุมคุณภาพเปิดทิ้งไว้เป็นเวลานานเกินกำหนด ได้ทำการเปิดสารควบคุมขวดใหม่มาทำการวิเคราะห์ซ้ำและผลกลับมาอยู่ในช่วงปกติ',
+                        preventive_action: 'กำชับให้เจ้าหน้าที่ปิดฝาสารควบคุมคุณภาพทันทีหลังจากใช้งานเสร็จสิ้น',
+                        operator_name: 'สมชาย รักดี',
+                        operator_sign_date: '2026-07-03',
+                        supervisor_name: 'หน.ห้องปฏิบัติการ',
+                        supervisor_sign_date: '2026-07-03',
+                        image_url: ''
+                    },
+                    {
+                        id: 2,
+                        result_id: 5,
+                        action_date: '2026-07-04',
+                        assay_reagent_lot: 'H7789',
+                        assay_reagent_exp: '2027-03-15',
+                        last_calibration_date: null,
+                        due_calibration_date: null,
+                        sample_no: 'NEG99',
+                        sample_exp_date: '2027-02-28',
+                        cause_of_failure: 'Other',
+                        cause_of_failure_other: 'ปนเปื้อนในช่องสิ่งส่งตรวจเชิงคุณภาพ',
+                        corrective_action_taken: 'Other',
+                        corrective_action_other: 'เปลี่ยนชุดตรวจและทำความสะอาดถาดวางอุปกรณ์ใหม่ทั้งหมด',
+                        action_narrative: 'ผลของ L1 เกิดผลบวกปลอมจากการปนเปื้อนสารละลายบัฟเฟอร์ ได้ทำความสะอาดและทำการรันซ้ำด้วยชุดตรวจตลับใหม่ ผลกลับมาเป็นลบถูกต้อง',
+                        preventive_action: 'ทำความสะอาดจุดทดสอบทุกครั้งก่อนเริ่มงานประจำวัน',
+                        operator_name: 'สมหญิง ยิ้มแย้ม',
+                        operator_sign_date: '2026-07-04',
+                        supervisor_name: 'หน.ห้องปฏิบัติการ',
+                        supervisor_sign_date: '2026-07-04',
+                        image_url: ''
+                    }
+                ];
+
+                this.currentRole = 'Supervisor';
+                this.currentSectionTab = 1;
+                this.ljChart = null;
+            }
+        }
+
+        class IqcApplicationEngine {
+            constructor() {
+                this.state = new LocalAppStateManager();
+            }
+
+            init() {
+                lucide.createIcons();
+                this.renderDashboard();
+                this.generatePlanLevelInputs(2);
+                this.updateCurrentUserDisplay();
+                this.populateTestDropdowns();
+            }
+
+            showLoader() { document.getElementById('globalLoader').classList.remove('hidden'); }
+            hideLoader() { document.getElementById('globalLoader').classList.add('hidden'); }
+
+            switchMenu(menuKey) {
+                const viewIds = ['view-dashboard', 'view-plan', 'view-log-result', 'view-data-analysis', 'view-corrective-actions', 'view-reports'];
+                viewIds.forEach(id => document.getElementById(id).classList.add('hidden'));
+                
+                const navButtons = ['btn-menu-dashboard', 'btn-menu-plan', 'btn-menu-log-result', 'btn-menu-data-analysis', 'btn-menu-corrective-actions', 'btn-menu-reports'];
+                navButtons.forEach(btn => document.getElementById(btn).classList.remove('sidebar-active'));
+
+                document.getElementById(`view-${menuKey}`).classList.remove('hidden');
+                document.getElementById(`btn-menu-${menuKey}`).classList.add('sidebar-active');
+
+                const titles = {
+                    'dashboard': 'แดชบอร์ดภาพรวมการควบคุมคุณภาพภายใน',
+                    'plan': 'การจัดการแผนและเกณฑ์ควบคุมทางสถิติ (IQC Plans)',
+                    'log-result': 'งานบันทึกผลการทดสอบควบคุมคุณภาพรายแผนก',
+                    'data-analysis': 'โมดูลวิเคราะห์ผลทางสถิติและแผนภูมิ Levey-Jennings',
+                    'corrective-actions': 'บันทึกปฏิบัติการแก้ไข (Corrective Actions)',
+                    'reports': 'ระบบจัดทำเอกสารและส่งออกรายงานประเมินมาตรฐาน'
+                };
+                document.getElementById('currentPageTitle').innerText = titles[menuKey];
+
+                if (menuKey === 'dashboard') this.renderDashboard();
+                if (menuKey === 'plan') this.renderPlansTable();
+                if (menuKey === 'log-result') { this.populateTestDropdowns(); this.renderSectionLogsTable(); }
+                if (menuKey === 'data-analysis') { this.populateAnalysisDropdowns(); }
+                if (menuKey === 'corrective-actions') { this.renderCorrectiveActionsTable(); }
+            }
+
+            handleRoleChange(newRole) {
+                this.state.currentRole = newRole;
+                this.updateCurrentUserDisplay();
+                alert(`เปลี่ยนสิทธิ์การทำธุรกรรมระบบเป็น: ${newRole} (การตรวจสอบ Log ประวัติ ISO มีผลทันที)`);
+            }
+
+            updateCurrentUserDisplay() {
+                document.getElementById('currentUserRoleDisp').innerText = `Role: ${this.state.currentRole}`;
+                document.getElementById('currentUserNameDisp').innerText = this.state.currentRole === 'Admin' ? 'System Administrator' : (this.state.currentRole === 'Supervisor' ? 'Lab Supervisor' : 'Medical Technologist');
+            }
+
+            // ================= MODULE 1 =================
+            renderDashboard() {
+                this.showLoader();
+                const sectionFilter = document.getElementById('dashFilterSection').value;
+                const yearFilter = document.getElementById('dashFilterYear').value;
+
+                let activeResults = this.state.results.filter(r => !r.is_deleted);
+
+                if (sectionFilter !== 'all') {
+                    const secId = parseInt(sectionFilter);
+                    activeResults = activeResults.filter(r => {
+                        const p = this.state.plans.find(pl => pl.id === r.plan_id);
+                        return p && p.section_id === secId;
+                    });
+                }
+                if (yearFilter !== 'all') {
+                    activeResults = activeResults.filter(r => r.test_date.startsWith(yearFilter));
+                }
+
+                const total = activeResults.length;
+                const inControl = activeResults.filter(r => r.overall_status === 'In Control').length;
+                const outControl = total - inControl;
+                const pctIn = total > 0 ? Math.round((inControl / total) * 100) : 0;
+                const pctOut = total > 0 ? Math.round((outControl / total) * 100) : 0;
+
+                document.getElementById('statTotal').innerText = total;
+                document.getElementById('statInControl').innerText = inControl;
+                document.getElementById('statOutControl').innerText = outControl;
+                document.getElementById('statPctIn').innerText = `${pctIn}%`;
+                document.getElementById('statPctOut').innerText = `${pctOut}%`;
+
+                const recentLogsTable = document.getElementById('dashRecentLogsTable');
+                recentLogsTable.innerHTML = '';
+                const top10Recent = [...activeResults].sort((a,b) => new Date(b.test_date) - new Date(a.test_date)).slice(0, 10);
+                
+                if(top10Recent.length === 0) {
+                    recentLogsTable.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400 italic">ไม่พบประวัติผลการบันทึกควบคุมคุณภาพตามเงื่อนไข</td></tr>`;
+                } else {
+                    top10Recent.forEach(r => {
+                        const plan = this.state.plans.find(p => p.id === r.plan_id);
+                        const statusBadge = r.overall_status === 'In Control' 
+                            ? `<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-semibold">In Control</span>`
+                            : `<span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-semibold animate-pulse">Out of Control</span>`;
+                        
+                        const row = document.createElement('tr');
+                        row.className = "hover:bg-slate-50 transition-colors";
+                        row.innerHTML = `
+                            <td class="p-3">${new Date(r.test_date).toLocaleString('th-TH')}</td>
+                            <td class="p-3 font-semibold text-slate-900">${plan ? plan.test_name : 'Unknown'}</td>
+                            <td class="p-3 text-slate-500">${plan ? plan.reagent_name : '-'} / Lot: ${plan ? plan.reagent_lot : '-'}</td>
+                            <td class="p-3 text-center">${statusBadge}</td>
+                        `;
+                        recentLogsTable.appendChild(row);
+                    });
+                }
+
+                const numericViolationsTable = document.getElementById('dashNumericViolationsTable');
+                numericViolationsTable.innerHTML = '';
+                let numViolations = [];
+                activeResults.forEach(r => {
+                    const plan = this.state.plans.find(p => p.id === r.plan_id);
+                    if(plan && plan.test_type === 'numeric') {
+                        const vals = this.state.resultValues.filter(v => v.result_id === r.id && v.performance_status === 'Out of Control');
+                        vals.forEach(v => {
+                            const lvl = this.state.planLevels.find(l => l.id === v.level_id);
+                            numViolations.push({
+                                test_name: plan.test_name,
+                                level: lvl ? `Level ${lvl.level_number}` : 'L?',
+                                rule: v.violation_rule || '1-2s Warning',
+                                date: new Date(r.test_date).toLocaleDateString('th-TH')
+                            });
+                        });
+                    }
+                });
+
+                if(numViolations.length === 0) {
+                    numericViolationsTable.innerHTML = `<tr><td colspan="4" class="p-4 text-center text-slate-400 italic">ไม่มีประวัติการละเมิดกฎควบคุมเชิงปริมาณ</td></tr>`;
+                } else {
+                    numViolations.slice(0, 10).forEach(v => {
+                        const row = document.createElement('tr');
+                        row.className = "hover:bg-rose-50/30 transition-colors";
+                        row.innerHTML = `
+                            <td class="p-3 font-medium text-slate-900">${v.test_name}</td>
+                            <td class="p-3">${v.level}</td>
+                            <td class="p-3"><span class="bg-rose-100 text-rose-800 text-[10px] px-1.5 py-0.5 rounded font-bold">${v.rule}</span></td>
+                            <td class="p-3 text-slate-500">${v.date}</td>
+                        `;
+                        numericViolationsTable.appendChild(row);
+                    });
+                }
+
+                const qualViolationsTable = document.getElementById('dashQualitativeViolationsTable');
+                qualViolationsTable.innerHTML = '';
+                let qualViolations = [];
+                activeResults.forEach(r => {
+                    const plan = this.state.plans.find(p => p.id === r.plan_id);
+                    if(plan && plan.test_type === 'text') {
+                        const vals = this.state.resultValues.filter(v => v.result_id === r.id && v.performance_status === 'Out of Control');
+                        vals.forEach(v => {
+                            const lvl = this.state.planLevels.find(l => l.id === v.level_id);
+                            qualViolations.push({
+                                test_name: plan.test_name,
+                                instrument: `${plan.reagent_name} (Lot:${plan.reagent_lot})`,
+                                val: v.result_value_text,
+                                target: lvl ? lvl.target_text : '-',
+                                date: new Date(r.test_date).toLocaleString('th-TH')
+                            });
+                        });
+                    }
+                });
+
+                if(qualViolations.length === 0) {
+                    qualViolationsTable.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 italic">ไม่มีประวัติการละเมิดเกณฑ์ควบคุมเชิงคุณภาพ</td></tr>`;
+                } else {
+                    qualViolations.slice(0,10).forEach(v => {
+                        const row = document.createElement('tr');
+                        row.className = "hover:bg-amber-50/30 transition-colors";
+                        row.innerHTML = `
+                            <td class="p-3 font-medium text-slate-900">${v.test_name}</td>
+                            <td class="p-3 text-slate-500">${v.instrument}</td>
+                            <td class="p-3 text-rose-600 font-bold">${v.val}</td>
+                            <td class="p-3 text-emerald-600 font-bold">${v.target}</td>
+                            <td class="p-3 text-slate-400">${v.date}</td>
+                        `;
+                        qualViolationsTable.appendChild(row);
+                    });
+                }
+
+                this.hideLoader();
+            }
+
+            // ================= MODULE 2 (Plan) =================
+            handlePlanTypeChange(type) {
+                const count = parseInt(document.getElementById('planLevelCount').value);
+                this.generatePlanLevelInputs(count, type);
+            }
+
+            generatePlanLevelInputs(levelCount, explicitType = null) {
+                const type = explicitType || document.getElementById('planTestType').value;
+                const container = document.getElementById('dynamicPlanLevelsContainer');
+                container.innerHTML = '';
+
+                for (let i = 1; i <= levelCount; i++) {
+                    const levelBlock = document.createElement('div');
+                    levelBlock.className = "border-b border-slate-200 pb-3 mb-2 last:border-0 last:pb-0";
+                    
+                    let targetFields = '';
+                    if (type === 'numeric') {
+                        targetFields = `
+                            <div class="grid grid-cols-2 gap-2 mt-1">
+                                <div>
+                                    <label class="block text-[10px] text-slate-500 font-light">Target (Mean) *</label>
+                                    <input type="number" step="0.0001" id="planLvlMean-${i}" class="w-full border-slate-300 rounded p-1 text-xs" required>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] text-slate-500 font-light">SD *</label>
+                                    <input type="number" step="0.0001" id="planLvlSd-${i}" class="w-full border-slate-300 rounded p-1 text-xs" required>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        targetFields = `
+                            <div class="mt-1">
+                                <label class="block text-[10px] text-slate-500 font-light">Target Expected Text Value (เช่น Positive/Negative/Pass) *</label>
+                                <input type="text" id="planLvlText-${i}" placeholder="ค่าผลลัพธ์ที่ถูกต้องควบคุม" class="w-full border-slate-300 rounded p-1 text-xs" required>
+                            </div>
+                        `;
+                    }
+
+                    levelBlock.innerHTML = `
+                        <p class="text-[11px] font-semibold text-blue-600 uppercase">ขอบข่ายควบคุม Level ${i}</p>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
+                            <div>
+                                <label class="block text-[10px] text-slate-400">Control Name *</label>
+                                <input type="text" id="planLvlName-${i}" placeholder="เช่น L1 Control" class="w-full border-slate-300 rounded p-1" required>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400">Lot No. *</label>
+                                <input type="text" id="planLvlLot-${i}" class="w-full border-slate-300 rounded p-1" required>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] text-slate-400">วันหมดอายุ *</label>
+                                <input type="date" id="planLvlExp-${i}" class="w-full border-slate-300 rounded p-1" required>
+                            </div>
+                        </div>
+                        ${targetFields}
+                    `;
+                    container.appendChild(levelBlock);
+                }
+            }
+
+            savePlan(e) {
+                e.preventDefault();
+                this.showLoader();
+
+                const formId = document.getElementById('planFormId').value;
+                const sectionId = parseInt(document.getElementById('planSection').value);
+                const testName = document.getElementById('planTestName').value;
+                const testType = document.getElementById('planTestType').value;
+                const reagentName = document.getElementById('planReagentName').value;
+                const reagentLot = document.getElementById('planReagentLot').value;
+                const reagentExp = document.getElementById('planReagentExp').value;
+                const levelCount = parseInt(document.getElementById('planLevelCount').value);
+
+                if(formId) {
+                    const planIndex = this.state.plans.findIndex(p => p.id === parseInt(formId));
+                    if(planIndex > -1) {
+                        this.state.plans[planIndex] = { ...this.state.plans[planIndex], section_id: sectionId, test_name: testName, test_type: testType, reagent_name: reagentName, reagent_lot: reagentLot, reagent_exp_date: reagentExp, level_count: levelCount };
+                        this.state.planLevels = this.state.planLevels.filter(l => l.plan_id !== parseInt(formId));
+                        this.extractAndSaveFormLevels(parseInt(formId), levelCount, testType);
+                    }
+                } else {
+                    const newId = this.state.plans.length + 1;
+                    this.state.plans.push({ id: newId, section_id: sectionId, test_name: testName, test_type: testType, reagent_name: reagentName, reagent_lot: reagentLot, reagent_exp_date: reagentExp, level_count: levelCount, is_deleted: false, created_by: 'Staff MT' });
+                    this.extractAndSaveFormLevels(newId, levelCount, testType);
+                }
+
+                this.resetPlanForm();
+                this.renderPlansTable();
+                this.hideLoader();
+                alert('บันทึกปรับปรุงโครงสร้างแผนงาน IQC เรียบร้อย');
+            }
+
+            extractAndSaveFormLevels(planId, levelCount, type) {
+                for(let i=1; i<=levelCount; i++) {
+                    const name = document.getElementById(`planLvlName-${i}`).value;
+                    const lot = document.getElementById(`planLvlLot-${i}`).value;
+                    const exp = document.getElementById(`planLvlExp-${i}`).value;
+                    
+                    let mean = null, sd = null, textVal = null;
+                    if(type === 'numeric') {
+                        mean = parseFloat(document.getElementById(`planLvlMean-${i}`).value);
+                        sd = parseFloat(document.getElementById(`planLvlSd-${i}`).value);
+                    } else {
+                        textVal = document.getElementById(`planLvlText-${i}`).value;
+                    }
+
+                    this.state.planLevels.push({
+                        id: this.state.planLevels.length + 1,
+                        plan_id: planId,
+                        level_number: i,
+                        control_name: name,
+                        control_lot: lot,
+                        control_exp_date: exp,
+                        target_mean: mean,
+                        target_sd: sd,
+                        target_text: textVal
+                    });
+                }
+            }
+
+            resetPlanForm() {
+                document.getElementById('iqcPlanForm').reset();
+                document.getElementById('planFormId').value = '';
+                document.getElementById('formPlanTitle').innerText = 'เพิ่มแผนการควบคุมคุณภาพใหม่';
+                this.generatePlanLevelInputs(2, 'numeric');
+            }
+
+            renderPlansTable() {
+                const sectFilter = document.getElementById('tableFilterSection').value;
+                const tbody = document.getElementById('plansIndexTableBody');
+                tbody.innerHTML = '';
+
+                let filtered = this.state.plans.filter(p => !p.is_deleted);
+                if(sectFilter !== 'all') {
+                    filtered = filtered.filter(p => p.section_id === parseInt(sectFilter));
+                }
+
+                const sectNames = {1:'Chem', 2:'Hema', 3:'Microscopy', 4:'Immuno', 5:'Microbio', 6:'Blood Bank'};
+
+                filtered.forEach(p => {
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-50 transition-colors";
+                    row.innerHTML = `
+                        <td class="p-3">${sectNames[p.section_id]}</td>
+                        <td class="p-3 font-semibold text-slate-800">${p.test_name}</td>
+                        <td class="p-3"><span class="px-2 py-0.5 rounded text-[10px] font-medium ${p.test_type === 'numeric' ? 'bg-blue-100 text-blue-800':'bg-purple-100 text-purple-800'}">${p.test_type}</span></td>
+                        <td class="p-3 text-slate-500">${p.reagent_name || '-'} (Lot: ${p.reagent_lot || '-'})</td>
+                        <td class="p-3 text-center">${p.level_count} Levels</td>
+                        <td class="p-3 text-right space-x-1">
+                            <button onclick="appEngine.viewPlan(${p.id})" class="text-slate-600 hover:text-blue-600 font-medium text-[11px]">ดูรายละเอียด</button>
+                            <button onclick="appEngine.editPlan(${p.id})" class="text-blue-600 hover:text-blue-900 font-medium text-[11px]">แก้ไข</button>
+                            <button onclick="appEngine.deletePlan(${p.id})" class="text-rose-600 hover:text-rose-900 font-medium text-[11px]">ลบ</button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
+
+            viewPlan(id) {
+                const plan = this.state.plans.find(p => p.id === id);
+                if(!plan) return;
+                document.getElementById('genericModalTitle').innerText = 'รายละเอียดแผนการควบคุมคุณภาพ';
+                
+                let levelsHtml = '';
+                const levels = this.state.planLevels.filter(l => l.plan_id === id);
+                levels.forEach(l => {
+                    levelsHtml += `<div class="bg-slate-50 p-2 rounded border mb-2 text-xs">
+                        <b>Level ${l.level_number}: ${l.control_name}</b><br>
+                        Lot: ${l.control_lot} (Exp: ${l.control_exp_date})<br>
+                        ${plan.test_type === 'numeric' ? `Target Mean: ${l.target_mean}, SD: ${l.target_sd}` : `Expected Text: ${l.target_text}`}
+                    </div>`;
+                });
+
+                document.getElementById('genericModalContent').innerHTML = `
+                    <div class="space-y-2">
+                        <p><b>ชื่อการทดสอบ:</b> ${plan.test_name}</p>
+                        <p><b>ประเภท:</b> ${plan.test_type === 'numeric' ? 'เชิงปริมาณ (Numeric)' : 'เชิงคุณภาพ (Text)'}</p>
+                        <p><b>เครื่องมือ/น้ำยา:</b> ${plan.reagent_name || '-'} (Lot: ${plan.reagent_lot || '-'})</p>
+                        <p><b>วันหมดอายุน้ำยา:</b> ${plan.reagent_exp_date || '-'}</p>
+                        <div class="mt-4">
+                            <p class="font-semibold mb-2">ข้อมูลระดับสิ่งควบคุม (Control Levels)</p>
+                            ${levelsHtml}
+                        </div>
+                    </div>
+                `;
+                document.getElementById('genericDetailModal').classList.remove('hidden');
+                lucide.createIcons();
+            }
+
+            editPlan(id) {
+                const plan = this.state.plans.find(p => p.id === id);
+                if(!plan) return;
+
+                document.getElementById('planFormId').value = plan.id;
+                document.getElementById('planSection').value = plan.section_id;
+                document.getElementById('planTestName').value = plan.test_name;
+                document.getElementById('planTestType').value = plan.test_type;
+                document.getElementById('planReagentName').value = plan.reagent_name;
+                document.getElementById('planReagentLot').value = plan.reagent_lot;
+                document.getElementById('planReagentExp').value = plan.reagent_exp_date;
+                document.getElementById('planLevelCount').value = plan.level_count;
+
+                document.getElementById('formPlanTitle').innerText = `แก้ไขข้อกำหนดแผนงาน: ${plan.test_name}`;
+                this.generatePlanLevelInputs(plan.level_count, plan.test_type);
+
+                const levels = this.state.planLevels.filter(l => l.plan_id === id);
+                levels.forEach((l, idx) => {
+                    const i = idx + 1;
+                    if(document.getElementById(`planLvlName-${i}`)) document.getElementById(`planLvlName-${i}`).value = l.control_name;
+                    if(document.getElementById(`planLvlLot-${i}`)) document.getElementById(`planLvlLot-${i}`).value = l.control_lot;
+                    if(document.getElementById(`planLvlExp-${i}`)) document.getElementById(`planLvlExp-${i}`).value = l.control_exp_date;
+                    
+                    if(plan.test_type === 'numeric') {
+                        if(document.getElementById(`planLvlMean-${i}`)) document.getElementById(`planLvlMean-${i}`).value = l.target_mean;
+                        if(document.getElementById(`planLvlSd-${i}`)) document.getElementById(`planLvlSd-${i}`).value = l.target_sd;
+                    } else {
+                        if(document.getElementById(`planLvlText-${i}`)) document.getElementById(`planLvlText-${i}`).value = l.target_text;
+                    }
+                });
+            }
+
+            deletePlan(id) {
+                if (this.state.currentRole !== 'Admin') {
+                    alert('ปฏิเสธการทำธุรกรรม: ข้อกำหนดมาตรฐาน ISO 15189 อนุญาตให้สิทธิ์เฉพาะ "Admin" เท่านั้นในการทำ Soft Delete ข้อมูลควบคุมคุณภาพ');
+                    return;
+                }
+                if(confirm('คุณยืนยันที่จะทำ Soft Delete ลบแผนงานการควบคุมคุณภาพนี้ออกจากระบบหน้าหลักหรือไม่?')) {
+                    const plan = this.state.plans.find(p => p.id === id);
+                    if(plan) plan.is_deleted = true;
+                    this.renderPlansTable();
+                }
+            }
+
+            // ================= MODULE 3 (Log Result) =================
+            switchSectionTab(sectionId) {
+                this.state.currentSectionTab = sectionId;
+                
+                for(let i=1; i<=6; i++) {
+                    const tabBtn = document.getElementById(`sectab-${i}`);
+                    if(i === sectionId) {
+                        tabBtn.className = "px-4 py-2 rounded-lg text-xs font-medium transition-colors bg-blue-600 text-white";
+                    } else {
+                        tabBtn.className = "px-4 py-2 rounded-lg text-xs font-medium transition-colors text-slate-600 hover:bg-slate-100";
+                    }
+                }
+                this.populateTestDropdowns();
+                this.renderSectionLogsTable();
+            }
+
+            populateTestDropdowns() {
+                const select = document.getElementById('logFormPlanSelect');
+                select.innerHTML = '<option value="">-- เลือกหัวข้อสิ่งตรวจทดสอบ --</option>';
+                
+                const sectionPlans = this.state.plans.filter(p => p.section_id === this.state.currentSectionTab && !p.is_deleted);
+                sectionPlans.forEach(p => {
+                    select.innerHTML += `<option value="${p.id}">${p.test_name} (${p.test_type})</option>`;
+                });
+
+                document.getElementById('metaReagentName').innerText = '-';
+                document.getElementById('metaReagentLot').innerText = '-';
+                document.getElementById('metaReagentExp').innerText = '-';
+                document.getElementById('dynamicLogLevelsContainer').innerHTML = '';
+                document.getElementById('conditionalCorrectiveActionContainer').classList.add('hidden');
+            }
+
+            handleLogTestSelect(planId) {
+                if(!planId) return;
+                const plan = this.state.plans.find(p => p.id === parseInt(planId));
+                if(!plan) return;
+
+                document.getElementById('metaReagentName').innerText = plan.reagent_name || '-';
+                document.getElementById('metaReagentLot').innerText = plan.reagent_lot || '-';
+                document.getElementById('metaReagentExp').innerText = plan.reagent_exp_date || '-';
+
+                const levels = this.state.planLevels.filter(l => l.plan_id === plan.id);
+                const container = document.getElementById('dynamicLogLevelsContainer');
+                container.innerHTML = '';
+
+                levels.forEach(l => {
+                    const rowBlock = document.createElement('div');
+                    rowBlock.className = "p-3 bg-white border border-slate-200 rounded-lg text-xs space-y-2";
+                    
+                    let fields = '';
+                    if (plan.test_type === 'numeric') {
+                        fields = `
+                            <div class="grid grid-cols-1 md:grid-cols-4 gap-2 items-center">
+                                <div>
+                                    <label class="block text-[10px] text-slate-400">ผลวิเคราะห์เครื่อง (Result) *</label>
+                                    <input type="number" step="0.0001" id="logResultVal-${l.id}" class="w-full border-slate-300 rounded p-1" oninput="appEngine.evaluateLiveResult(${plan.id}, ${l.id}, 'numeric')" required>
+                                </div>
+                                <div><label class="block text-[10px] text-slate-400">Target Mean</label><input type="text" class="w-full border-0 bg-slate-100 text-slate-500 rounded p-1 text-[11px]" value="${l.target_mean}" disabled></div>
+                                <div><label class="block text-[10px] text-slate-400">Target SD</label><input type="text" class="w-full border-0 bg-slate-100 text-slate-500 rounded p-1 text-[11px]" value="${l.target_sd}" disabled></div>
+                                <div>
+                                    <label class="block text-[10px] text-slate-400">การประเมินเบื้องต้น</label>
+                                    <select id="logStatus-${l.id}" class="w-full border-slate-300 rounded p-1 font-bold bg-slate-50" onchange="appEngine.evaluateManualStatusToggle()">
+                                        <option value="In Control" class="text-emerald-600">In Control</option>
+                                        <option value="Out of Control" class="text-rose-600">Out of Control</option>
+                                    </select>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        fields = `
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 items-center">
+                                <div>
+                                    <label class="block text-[10px] text-slate-400">ผลทดสอบที่แสดงจริง (Result Text) *</label>
+                                    <input type="text" id="logResultVal-${l.id}" placeholder="เช่น Positive / Negative" class="w-full border-slate-300 rounded p-1" oninput="appEngine.evaluateLiveResult(${plan.id}, ${l.id}, 'text')" required>
+                                </div>
+                                <div><label class="block text-[10px] text-slate-400">ค่าเป้าหมายที่แท้จริง (Target)</label><input type="text" class="w-full border-0 bg-slate-100 text-slate-500 rounded p-1 text-[11px] font-semibold" value="${l.target_text}" disabled></div>
+                                <div>
+                                    <label class="block text-[10px] text-slate-400">ประเมิน</label>
+                                    <select id="logStatus-${l.id}" class="w-full border-slate-300 rounded p-1 font-bold bg-slate-50" onchange="appEngine.evaluateManualStatusToggle()">
+                                        <option value="In Control" class="text-emerald-600">In Control</option>
+                                        <option value="Out of Control" class="text-rose-600">Out of Control</option>
+                                    </select>
+                                </div>
+                            </div>
+                        `;
+                    }
+
+                    rowBlock.innerHTML = `
+                        <div class="font-medium text-slate-700">${l.control_name} (Lot: ${l.control_lot})</div>
+                        ${fields}
+                    `;
+                    container.appendChild(rowBlock);
+                });
+            }
+
+            evaluateLiveResult(planId, levelId, type) {
+                const plan = this.state.plans.find(p => p.id === planId);
+                const lvl = this.state.planLevels.find(l => l.id === levelId);
+                const inputVal = document.getElementById(`logResultVal-${levelId}`).value;
+                const statusSelect = document.getElementById(`logStatus-${levelId}`);
+
+                if(!inputVal) return;
+
+                if (type === 'numeric') {
+                    const val = parseFloat(inputVal);
+                    const mean = lvl.target_mean;
+                    const sd = lvl.target_sd;
+                    const diffSd = Math.abs(val - mean) / sd;
+
+                    if (diffSd >= 3.0) {
+                        statusSelect.value = 'Out of Control';
+                        statusSelect.className = "w-full border-rose-300 rounded p-1 font-bold bg-rose-100 text-rose-700 animate-pulse";
+                    } else {
+                        statusSelect.value = 'In Control';
+                        statusSelect.className = "w-full border-emerald-300 rounded p-1 font-bold bg-emerald-100 text-emerald-700";
+                    }
+                } else {
+                    if(inputVal.trim().toLowerCase() !== lvl.target_text.trim().toLowerCase()) {
+                        statusSelect.value = 'Out of Control';
+                        statusSelect.className = "w-full border-rose-300 rounded p-1 font-bold bg-rose-100 text-rose-700 animate-pulse";
+                    } else {
+                        statusSelect.value = 'In Control';
+                        statusSelect.className = "w-full border-emerald-300 rounded p-1 font-bold bg-emerald-100 text-emerald-700";
+                    }
+                }
+                this.evaluateManualStatusToggle();
+            }
+
+            evaluateManualStatusToggle() {
+                const planId = document.getElementById('logFormPlanSelect').value;
+                if(!planId) return;
+
+                const levels = this.state.planLevels.filter(l => l.plan_id === parseInt(planId));
+                let hasFailure = false;
+                let failedNames = [];
+
+                levels.forEach(l => {
+                    const statusVal = document.getElementById(`logStatus-${l.id}`).value;
+                    if(statusVal === 'Out of Control') {
+                        hasFailure = true;
+                        failedNames.push(l.control_name);
+                    }
+                });
+
+                const caContainer = document.getElementById('conditionalCorrectiveActionContainer');
+                if(hasFailure) {
+                    caContainer.classList.remove('hidden');
+                    document.getElementById('failedLevelsListCallout').innerText = failedNames.join(', ');
+                } else {
+                    caContainer.classList.add('hidden');
+                }
+            }
+
+            toggleCaOtherInput(selectId, wrapperId) {
+                const select = document.getElementById(selectId);
+                const wrapper = document.getElementById(wrapperId);
+                if(select.value === 'Other') {
+                    wrapper.classList.remove('hidden');
+                } else {
+                    wrapper.classList.add('hidden');
+                }
+            }
+
+            handleCompressedImageUpload(input) {
+                const file = input.files[0];
+                if(!file) return;
+
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = new Image();
+                    img.onload = function() {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        
+                        const MAX_WIDTH = 600;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > MAX_WIDTH) {
+                            height *= MAX_WIDTH / width;
+                            width = MAX_WIDTH;
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        ctx.drawImage(img, 0, 0, width, height);
+                        
+                        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.5);
+                        document.getElementById('caUploadedImageUrl').value = compressedDataUrl;
+                        document.getElementById('caImagePreview').src = compressedDataUrl;
+                        document.getElementById('imagePreviewContainer').classList.remove('hidden');
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+
+            resetLogForm() {
+                document.getElementById('iqcResultLoggingForm').reset();
+                document.getElementById('logResultFormId').value = '';
+                document.getElementById('conditionalCorrectiveActionContainer').classList.add('hidden');
+                document.getElementById('imagePreviewContainer').classList.add('hidden');
+            }
+
+            saveIqcResult(e) {
+                e.preventDefault();
+                this.showLoader();
+
+                const formId = document.getElementById('logResultFormId').value;
+                const planId = parseInt(document.getElementById('logFormPlanSelect').value);
+                const testDate = document.getElementById('logDateTime').value;
+                const operator = document.getElementById('logOperator').value;
+
+                if(!planId || !testDate) { alert('กรุณาระบุข้อมูลความสมบูรณ์ในฟอร์มให้ครบถ้วน'); this.hideLoader(); return; }
+
+                const levels = this.state.planLevels.filter(l => l.plan_id === planId);
+                let overallStatus = 'In Control';
+                
+                levels.forEach(l => {
+                    if(document.getElementById(`logStatus-${l.id}`).value === 'Out of Control') {
+                        overallStatus = 'Out of Control';
+                    }
+                });
+
+                let resId;
+                if(formId) {
+                    resId = parseInt(formId);
+                    const resIndex = this.state.results.findIndex(r => r.id === resId);
+                    if(resIndex > -1) {
+                        this.state.results[resIndex] = { ...this.state.results[resIndex], plan_id: planId, test_date: testDate, overall_status: overallStatus, operator_name: operator };
+                        this.state.resultValues = this.state.resultValues.filter(v => v.result_id !== resId);
+                        this.state.correctiveActions = this.state.correctiveActions.filter(c => c.result_id !== resId);
+                    }
+                } else {
+                    resId = this.state.results.length + 1;
+                    this.state.results.push({ id: resId, plan_id: planId, test_date: testDate, overall_status: overallStatus, operator_name: operator, is_deleted: false });
+                }
+
+                levels.forEach(l => {
+                    const inputField = document.getElementById(`logResultVal-${l.id}`);
+                    const statusField = document.getElementById(`logStatus-${l.id}`);
+                    const planObj = this.state.plans.find(p => p.id === planId);
+
+                    let numVal = null, txtVal = null;
+                    if(planObj.test_type === 'numeric') numVal = parseFloat(inputField.value);
+                    else txtVal = inputField.value;
+
+                    let ruleBroken = null;
+                    if(statusField.value === 'Out of Control') {
+                        ruleBroken = planObj.test_type === 'numeric' ? '1-3s Violation' : 'Qualitative Mismatch';
+                    }
+
+                    this.state.resultValues.push({
+                        id: this.state.resultValues.length + 1,
+                        result_id: resId,
+                        level_id: l.id,
+                        result_value_numeric: numVal,
+                        result_value_text: txtVal,
+                        performance_status: statusField.value,
+                        violation_rule: ruleBroken
+                    });
+                });
+
+                if(overallStatus === 'Out of Control') {
+                    const cause = document.getElementById('caCauseSelect').value;
+                    const causeDesc = cause === 'Other' ? document.getElementById('caCauseOtherText').value : '';
+                    const action = document.getElementById('caActionSelect').value;
+                    const actionDesc = action === 'Other' ? document.getElementById('caActionOtherText').value : '';
+                    
+                    this.state.correctiveActions.push({
+                        id: this.state.correctiveActions.length + 1,
+                        result_id: resId,
+                        action_date: testDate.split('T')[0],
+                        assay_reagent_lot: document.getElementById('caReagentLot').value,
+                        assay_reagent_exp: document.getElementById('caReagentExp').value,
+                        last_calibration_date: document.getElementById('caCalLast').value,
+                        due_calibration_date: document.getElementById('caCalDue').value,
+                        sample_no: document.getElementById('caSampleNo').value,
+                        sample_exp_date: document.getElementById('caSampleExp').value,
+                        cause_of_failure: cause,
+                        cause_of_failure_other: causeDesc,
+                        corrective_action_taken: action,
+                        corrective_action_other: actionDesc,
+                        action_narrative: document.getElementById('caNarrative').value,
+                        operator_name: document.getElementById('caOperatorSign').value || operator,
+                        operator_sign_date: testDate.split('T')[0],
+                        supervisor_name: document.getElementById('caSupervisorSign').value,
+                        supervisor_sign_date: testDate.split('T')[0],
+                        image_url: document.getElementById('caUploadedImageUrl').value
+                    });
+                }
+
+                this.resetLogForm();
+                this.renderSectionLogsTable();
+                this.hideLoader();
+                alert('ข้อมูลการทดสอบและเอกสารควบคุมตามข้อกำหนด ISO 15189 ถูกลงบันทึกในระบบเรียบร้อย');
+            }
+
+            renderSectionLogsTable() {
+                const tbody = document.getElementById('sectionLogsTableBody');
+                tbody.innerHTML = '';
+
+                const sectionPlans = this.state.plans.filter(p => p.section_id === this.state.currentSectionTab && !p.is_deleted);
+                const sectionPlanIds = sectionPlans.map(p => p.id);
+
+                let filteredResults = this.state.results.filter(r => sectionPlanIds.includes(r.plan_id) && !r.is_deleted);
+
+                const filterTestSelect = document.getElementById('sectionLogFilterTest');
+                filterTestSelect.innerHTML = '<option value="all">รายการทดสอบทั้งหมด</option>';
+                sectionPlans.forEach(p => {
+                    filterTestSelect.innerHTML += `<option value="${p.id}">${p.test_name}</option>`;
+                });
+
+                if(filteredResults.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-400 italic">ไม่พบฐานประวัติการบันทึกผลในกลุ่มงานนี้</td></tr>`;
+                    return;
+                }
+
+                filteredResults.sort((a,b) => new Date(b.test_date) - new Date(a.test_date)).forEach(r => {
+                    const plan = this.state.plans.find(p => p.id === r.plan_id);
+                    const values = this.state.resultValues.filter(v => v.result_id === r.id);
+                    
+                    let valuesString = '';
+                    values.forEach((v, i) => {
+                        const lvl = this.state.planLevels.find(l => l.id === v.level_id);
+                        const displayVal = plan.test_type === 'numeric' ? v.result_value_numeric : v.result_value_text;
+                        valuesString += `L${lvl ? lvl.level_number : i+1}: <span class="font-semibold text-slate-900">${displayVal}</span>; `;
+                    });
+
+                    const badge = r.overall_status === 'In Control'
+                        ? '<span class="bg-emerald-100 text-emerald-800 text-[10px] px-2 py-0.5 rounded-full font-bold">In Control</span>'
+                        : '<span class="bg-rose-100 text-rose-800 text-[10px] px-2 py-0.5 rounded-full font-bold">Out of Control</span>';
+
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-50 text-xs";
+                    row.innerHTML = `
+                        <td class="p-3 whitespace-nowrap">${new Date(r.test_date).toLocaleString('th-TH')}</td>
+                        <td class="p-3 font-medium text-slate-800">${plan ? plan.test_name : '-'}</td>
+                        <td class="p-3">${valuesString}</td>
+                        <td class="p-3 text-center">${badge}</td>
+                        <td class="p-3 text-right space-x-1 whitespace-nowrap">
+                            <button onclick="appEngine.viewResult(${r.id})" class="text-slate-600 hover:text-blue-600 font-medium text-[11px]">ดูรายละเอียด</button>
+                            <button onclick="appEngine.editResult(${r.id})" class="text-blue-600 hover:text-blue-900 font-medium text-[11px]">แก้ไข</button>
+                            <button onclick="appEngine.deleteResultRecord(${r.id})" class="text-rose-600 hover:text-rose-900 font-medium text-[11px]">ลบ</button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
+
+            viewResult(id) {
+                const res = this.state.results.find(r => r.id === id);
+                if(!res) return;
+                const plan = this.state.plans.find(p => p.id === res.plan_id);
+                
+                document.getElementById('genericModalTitle').innerText = 'รายละเอียดผลการทดสอบ (IQC Result)';
+                
+                let valsHtml = '';
+                const vals = this.state.resultValues.filter(v => v.result_id === id);
+                vals.forEach(v => {
+                    const l = this.state.planLevels.find(pl => pl.id === v.level_id);
+                    const valDisplay = plan.test_type === 'numeric' ? v.result_value_numeric : v.result_value_text;
+                    const statusClass = v.performance_status === 'In Control' ? 'text-emerald-600' : 'text-rose-600 font-bold';
+                    valsHtml += `<div class="bg-slate-50 p-2 rounded border mb-2 text-xs flex justify-between items-center">
+                        <div><b>Level ${l ? l.level_number : '?'}: ${l ? l.control_name : ''}</b><br>ผลประเมิน: <span class="${statusClass}">${v.performance_status}</span></div>
+                        <div class="text-lg font-bold">${valDisplay}</div>
+                    </div>`;
+                });
+
+                document.getElementById('genericModalContent').innerHTML = `
+                    <div class="space-y-2">
+                        <p><b>รายการทดสอบ:</b> ${plan ? plan.test_name : '-'}</p>
+                        <p><b>วันเวลาทดสอบ:</b> ${new Date(res.test_date).toLocaleString('th-TH')}</p>
+                        <p><b>ผู้บันทึก:</b> ${res.operator_name}</p>
+                        <p><b>สถานะรวม:</b> <span class="${res.overall_status === 'In Control' ? 'text-emerald-600' : 'text-rose-600'} font-bold">${res.overall_status}</span></p>
+                        <div class="mt-4">
+                            <p class="font-semibold mb-2">ผลลัพธ์ย่อย (Values)</p>
+                            ${valsHtml}
+                        </div>
+                    </div>
+                `;
+                document.getElementById('genericDetailModal').classList.remove('hidden');
+                lucide.createIcons();
+            }
+
+            editResult(id) {
+                const res = this.state.results.find(r => r.id === id);
+                if(!res) return;
+                
+                this.switchMenu('log-result');
+                document.getElementById('logResultFormId').value = res.id;
+                document.getElementById('logFormPlanSelect').value = res.plan_id;
+                this.handleLogTestSelect(res.plan_id);
+                
+                document.getElementById('logDateTime').value = res.test_date;
+                document.getElementById('logOperator').value = res.operator_name;
+                
+                const plan = this.state.plans.find(p => p.id === res.plan_id);
+                const vals = this.state.resultValues.filter(v => v.result_id === res.id);
+                
+                vals.forEach(v => {
+                    if(document.getElementById(`logResultVal-${v.level_id}`)) {
+                        document.getElementById(`logResultVal-${v.level_id}`).value = plan.test_type === 'numeric' ? v.result_value_numeric : v.result_value_text;
+                        this.evaluateLiveResult(res.plan_id, v.level_id, plan.test_type);
+                    }
+                });
+
+                // ตรวจสอบและดึงข้อมูล CA มาใส่ฟอร์ม (ถ้ามี)
+                const ca = this.state.correctiveActions.find(c => c.result_id === res.id);
+                if (ca) {
+                    document.getElementById('caReagentLot').value = ca.assay_reagent_lot;
+                    document.getElementById('caReagentExp').value = ca.assay_reagent_exp;
+                    document.getElementById('caCalLast').value = ca.last_calibration_date;
+                    document.getElementById('caCalDue').value = ca.due_calibration_date;
+                    document.getElementById('caSampleNo').value = ca.sample_no;
+                    document.getElementById('caSampleExp').value = ca.sample_exp_date;
+                    document.getElementById('caCauseSelect').value = ca.cause_of_failure;
+                    if(ca.cause_of_failure === 'Other') {
+                        document.getElementById('caCauseOtherWrapper').classList.remove('hidden');
+                        document.getElementById('caCauseOtherText').value = ca.cause_of_failure_other;
+                    }
+                    document.getElementById('caActionSelect').value = ca.corrective_action_taken;
+                    if(ca.corrective_action_taken === 'Other') {
+                        document.getElementById('caActionOtherWrapper').classList.remove('hidden');
+                        document.getElementById('caActionOtherText').value = ca.corrective_action_other;
+                    }
+                    document.getElementById('caNarrative').value = ca.action_narrative;
+                    document.getElementById('caOperatorSign').value = ca.operator_name;
+                    document.getElementById('caSupervisorSign').value = ca.supervisor_name;
+                    
+                    if(ca.image_url) {
+                        document.getElementById('caUploadedImageUrl').value = ca.image_url;
+                        document.getElementById('caImagePreview').src = ca.image_url;
+                        document.getElementById('imagePreviewContainer').classList.remove('hidden');
+                    }
+                }
+                
+                window.scrollTo(0, 0);
+            }
+
+            deleteResultRecord(id) {
+                if(this.state.currentRole !== 'Admin') {
+                    alert('สิทธิ์ไม่เพียงพอ: เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถจัดทำธุรกรรม Soft Delete รายการผลลัพธ์ย้อนหลังเพื่อป้องกันความปลอดภัยความถูกต้องของแล็บ');
+                    return;
+                }
+                if(confirm('ยืนยันลบข้อมูลแบบนุ่มนวล (Soft Delete) รายการบันทึกนี้?')) {
+                    const res = this.state.results.find(r => r.id === id);
+                    if(res) res.is_deleted = true;
+                    this.renderSectionLogsTable();
+                }
+            }
+
+            // ================= MODULE 4 (Levey-Jennings) =================
+            populateAnalysisDropdowns() {
+                const select = document.getElementById('analysisPlanSelect');
+                select.innerHTML = '';
+                
+                const activePlans = this.state.plans.filter(p => !p.is_deleted);
+                activePlans.forEach(p => {
+                    select.innerHTML += `<option value="${p.id}">${p.test_name} (${p.test_type})</option>`;
+                });
+
+                if(activePlans.length > 0) this.loadAnalysisView(activePlans[0].id);
+            }
+
+            loadAnalysisView(planId) {
+                const plan = this.state.plans.find(p => p.id === parseInt(planId));
+                if(!plan) return;
+
+                const levels = this.state.planLevels.filter(l => l.plan_id === plan.id);
+                const lvlSelect = document.getElementById('analysisLevelSelect');
+                lvlSelect.innerHTML = '';
+                levels.forEach(l => {
+                    lvlSelect.innerHTML += `<option value="${l.id}">Level ${l.level_number} (${l.control_name})</option>`;
+                });
+
+                if (plan.test_type === 'text') {
+                    document.getElementById('qualitativeAnalysisPanel').classList.remove('hidden');
+                } else {
+                    document.getElementById('qualitativeAnalysisPanel').classList.add('hidden');
+                }
+
+                this.updateChartData();
+            }
+
+            // --- ฟังก์ชันใหม่ สำหรับคำนวณกฎ Westgard อัตโนมัติ ---
+            evaluateWestgard(dataPoints, mean, sd) {
+                const analysisResults = dataPoints.map(val => ({ value: val, rules: [] }));
+                const z = dataPoints.map(val => val !== null ? (val - mean) / sd : null);
+
+                for (let i = 0; i < dataPoints.length; i++) {
+                    if (z[i] === null) continue;
+                    
+                    // 1_3s
+                    if (Math.abs(z[i]) > 3) analysisResults[i].rules.push("1_3s");
+                    // 2_2s
+                    if (i >= 1 && z[i-1] !== null) {
+                        if ((z[i] > 2 && z[i-1] > 2) || (z[i] < -2 && z[i-1] < -2)) analysisResults[i].rules.push("2_2s");
+                    }
+                    // R_4s
+                    if (i >= 1 && z[i-1] !== null) {
+                        if (Math.abs(z[i] - z[i-1]) > 4) analysisResults[i].rules.push("R_4s");
+                    }
+                    // 4_1s
+                    if (i >= 3) {
+                        const last4 = z.slice(i-3, i+1);
+                        if (!last4.includes(null) && (last4.every(v => v > 1) || last4.every(v => v < -1))) analysisResults[i].rules.push("4_1s");
+                    }
+                    // 10x
+                    if (i >= 9) {
+                        const last10 = z.slice(i-9, i+1);
+                        if (!last10.includes(null) && (last10.every(v => v > 0) || last10.every(v => v < 0))) analysisResults[i].rules.push("10x");
+                    }
+                }
+                return analysisResults;
+            }
+
+            // --- ปรับปรุงฟังก์ชันเตรียมข้อมูล ---
+            updateChartData() {
+                const planId = parseInt(document.getElementById('analysisPlanSelect').value);
+                const levelId = parseInt(document.getElementById('analysisLevelSelect').value);
+                
+                const plan = this.state.plans.find(p => p.id === planId);
+                const lvl = this.state.planLevels.find(l => l.id === levelId);
+
+                if(!plan || !lvl) return;
+
+                const relatedResults = this.state.results.filter(r => r.plan_id === planId && !r.is_deleted);
+                
+                let labels = [];
+                let dataPoints = [];
+                let violationsMap = [];
+                let analysisResults = [];
+
+                relatedResults.sort((a,b) => new Date(a.test_date) - new Date(b.test_date)).forEach(r => {
+                    const valObj = this.state.resultValues.find(v => v.result_id === r.id && v.level_id === levelId);
+                    if(valObj) {
+                        labels.push(new Date(r.test_date).toLocaleDateString('th-TH'));
+                        dataPoints.push(plan.test_type === 'numeric' ? parseFloat(valObj.result_value_numeric) : null);
+                        // เก็บกฎ Qualitative เดิม (ถ้ามี)
+                        if(plan.test_type === 'text' && valObj.performance_status === 'Out of Control') {
+                            violationsMap.push(valObj.violation_rule || 'Mismatch');
+                        }
+                    }
+                });
+
+                // ประมวลผล Westgard หากเป็นข้อมูลตัวเลข
+                if (plan.test_type === 'numeric' && lvl.target_mean) {
+                    analysisResults = this.evaluateWestgard(dataPoints, lvl.target_mean, lvl.target_sd);
+                    analysisResults.forEach(res => {
+                        if(res.rules.length > 0) {
+                            res.rules.forEach(rule => violationsMap.push(rule));
+                        }
+                    });
+                }
+
+                const alertContainer = document.getElementById('westgardAlertBadgeContainer');
+                alertContainer.innerHTML = '';
+                
+                if(violationsMap.length > 0) {
+                    const uniqueRules = [...new Set(violationsMap)];
+                    uniqueRules.forEach(rule => {
+                        alertContainer.innerHTML += `<span class="bg-rose-600 text-white text-[10px] font-bold px-2 py-1 rounded shadow-sm">Violation Detect: ${rule}</span>`;
+                    });
+                } else {
+                    alertContainer.innerHTML = `<span class="bg-emerald-100 text-emerald-800 text-[10px] font-semibold px-2 py-1 rounded">Westgard Status: All In-Control</span>`;
+                }
+
+                if (plan.test_type === 'numeric' && lvl.target_mean) {
+                    // ส่ง analysisResults เข้าไปในกราฟด้วย
+                    this.renderLeveyJenningsChart(lvl.target_mean, lvl.target_sd, labels, dataPoints, analysisResults);
+                    
+                    document.getElementById('statTargetMeanDisp').innerText = lvl.target_mean.toFixed(2);
+                    document.getElementById('statTargetSdDisp').innerText = lvl.target_sd.toFixed(2);
+                    
+                    const validData = dataPoints.filter(d => d !== null);
+                    if(validData.length > 0) {
+                        const sum = validData.reduce((a,b) => a+b, 0);
+                        const calculatedMean = sum / validData.length;
+                        const sqDiff = validData.map(v => Math.pow(v - calculatedMean, 2));
+                        const calculatedSd = validData.length > 1 ? Math.sqrt(sqDiff.reduce((a,b) => a+b, 0) / (validData.length - 1)) : 0.0;
+                        const cv = calculatedMean > 0 ? (calculatedSd / calculatedMean) * 100 : 0;
+
+                        document.getElementById('statCalcMeanDisp').innerText = calculatedMean.toFixed(2);
+                        document.getElementById('statCalcSdDisp').innerText = calculatedSd.toFixed(2);
+                        document.getElementById('statCalcCvDisp').innerText = `${cv.toFixed(2)}%`;
+                    }
+                } else {
+                    if(this.state.ljChart) this.state.ljChart.destroy();
+                    document.getElementById('statTargetMeanDisp').innerText = '-';
+                    document.getElementById('statTargetSdDisp').innerText = '-';
+                    document.getElementById('statCalcMeanDisp').innerText = '-';
+                    document.getElementById('statCalcSdDisp').innerText = '-';
+                    document.getElementById('statCalcCvDisp').innerText = '-';
+                }
+            }
+
+            // --- ปรับปรุงฟังก์ชันพล็อตกราฟ ให้แสดงตัวเลขกำกับเส้น SD ---
+            renderLeveyJenningsChart(targetMean, sd, labels, dataPoints, analysisResults) {
+                const ctx = document.getElementById('leveyJenningsCanvas').getContext('2d');
+                if(this.state.ljChart) this.state.ljChart.destroy();
+
+                const mean = targetMean;
+                const p1sd = mean + sd, p2sd = mean + (2 * sd), p3sd = mean + (3 * sd);
+                const m1sd = mean - sd, m2sd = mean - (2 * sd), m3sd = mean - (3 * sd);
+
+                const pointColors = analysisResults.map(res => res.rules.length > 0 ? '#dc2626' : '#2563eb');
+                const pointRadii = analysisResults.map(res => res.rules.length > 0 ? 6 : 4);
+
+                const line3SD = Array(labels.length).fill(p3sd);
+                const line2SD = Array(labels.length).fill(p2sd);
+                const line1SD = Array(labels.length).fill(p1sd);
+                const lineMean = Array(labels.length).fill(mean);
+                const lineNeg1SD = Array(labels.length).fill(m1sd);
+                const lineNeg2SD = Array(labels.length).fill(m2sd);
+                const lineNeg3SD = Array(labels.length).fill(m3sd);
+
+                this.state.ljChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            { label: 'ผลลัพธ์ IQC', data: dataPoints, borderColor: '#2563eb', backgroundColor: pointColors, pointBackgroundColor: pointColors, pointBorderColor: pointColors, pointRadius: pointRadii, borderWidth: 2, tension: 0.1, order: 1 },
+                            { label: '+3SD', data: line3SD, borderColor: '#ef4444', borderWidth: 2, pointRadius: 0, order: 2 },
+                            { label: '+2SD', data: line2SD, borderColor: '#f59e0b', borderWidth: 1, borderDash: [5, 5], pointRadius: 0, order: 3 },
+                            { label: '+1SD', data: line1SD, borderColor: '#94a3b8', borderWidth: 1, borderDash: [5, 5], pointRadius: 0, order: 4 },
+                            { label: 'Mean', data: lineMean, borderColor: '#10b981', borderWidth: 2, pointRadius: 0, order: 5 },
+                            { label: '-1SD', data: lineNeg1SD, borderColor: '#94a3b8', borderWidth: 1, borderDash: [5, 5], pointRadius: 0, order: 6 },
+                            { label: '-2SD', data: lineNeg2SD, borderColor: '#f59e0b', borderWidth: 1, borderDash: [5, 5], pointRadius: 0, order: 7 },
+                            { label: '-3SD', data: lineNeg3SD, borderColor: '#ef4444', borderWidth: 2, pointRadius: 0, order: 8 }
+                        ]
+                    },
+                    options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+        legend: { display: false },
+        tooltip: {
+            callbacks: {
+                label: function(context) {
+                    let label = `ค่าผลลัพธ์: ${context.parsed.y}`;
+                    if (context.datasetIndex === 0) {
+                        const rules = analysisResults[context.dataIndex].rules;
+                        if (rules.length > 0) label += ` | ⚠️ กฎที่ละเมิด: ${rules.join(', ')}`;
+                    }
+                    return label;
+                }
+            }
+        }
+    },
+    scales: {
+        y: {
+            min: mean - (4 * sd),
+            max: mean + (4 * sd)
+        }
+    }
+},
+// เพิ่มส่วนการวาด Label บนเส้นโดยตรง
+plugins: [{
+    afterDraw: (chart) => {
+        const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+        const lines = [
+            { val: p3sd, label: '+3SD', color: '#ef4444' },
+            { val: p2sd, label: '+2SD', color: '#f59e0b' },
+            { val: p1sd, label: '+1SD', color: '#94a3b8' },
+            { val: mean, label: 'Mean', color: '#1e293b' },
+            { val: m1sd, label: '-1SD', color: '#94a3b8' },
+            { val: m2sd, label: '-2SD', color: '#f59e0b' },
+            { val: m3sd, label: '-3SD', color: '#ef4444' }
+        ];
+
+        ctx.font = '10px Kanit';
+        ctx.textAlign = 'right';
+        
+        lines.forEach(line => {
+            const yPos = y.getPixelForValue(line.val);
+            ctx.fillStyle = line.color;
+            // วาด Label ไว้ทางซ้ายของกราฟ (x = left - 5)
+            ctx.fillText(`${line.label}: ${line.val.toFixed(2)}`, right + 25, yPos -3);
+        });
+    }
+}]
+                });
+            }
+
+            // ================= MODULE 5 (Corrective Actions) =================
+            renderCorrectiveActionsTable() {
+                const sectFilter = document.getElementById('caFilterSection').value;
+                const yearFilter = document.getElementById('caFilterYear').value;
+                const tbody = document.getElementById('caIndexTableBody');
+                tbody.innerHTML = '';
+
+                let displayCAs = this.state.correctiveActions.map(ca => {
+                    const res = this.state.results.find(r => r.id === ca.result_id);
+                    const plan = res ? this.state.plans.find(p => p.id === res.plan_id) : null;
+                    return { ...ca, res, plan };
+                }).filter(ca => ca.plan && !ca.res.is_deleted);
+
+                if (sectFilter !== 'all') {
+                    displayCAs = displayCAs.filter(ca => ca.plan.section_id === parseInt(sectFilter));
+                }
+                if (yearFilter !== 'all') {
+                    displayCAs = displayCAs.filter(ca => ca.action_date.startsWith(yearFilter));
+                }
+
+                const sectNames = {1:'Chem', 2:'Hema', 3:'Microscopy', 4:'Immuno', 5:'Microbio', 6:'Blood Bank'};
+
+                if (displayCAs.length === 0) {
+                     tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-slate-400 italic">ไม่พบข้อมูลปฏิบัติการแก้ไขตามเงื่อนไข</td></tr>`;
+                     return;
+                }
+
+                displayCAs.sort((a,b) => new Date(b.action_date) - new Date(a.action_date)).forEach(ca => {
+                    const cause = ca.cause_of_failure === 'Other' ? ca.cause_of_failure_other : ca.cause_of_failure;
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-50 transition-colors";
+                    row.innerHTML = `
+                        <td class="p-3">${new Date(ca.action_date).toLocaleDateString('th-TH')}</td>
+                        <td class="p-3"><span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-[10px]">${sectNames[ca.plan.section_id]}</span></td>
+                        <td class="p-3 font-semibold text-slate-800">${ca.plan.test_name}</td>
+                        <td class="p-3 text-rose-600 font-medium">${cause}</td>
+                        <td class="p-3">${ca.operator_name}</td>
+                        <td class="p-3 text-right space-x-2">
+                            <button onclick="appEngine.viewCA(${ca.id})" class="text-slate-600 hover:text-blue-600 font-medium text-[11px]">ดูรายละเอียด</button>
+                            <button onclick="appEngine.editCA(${ca.id})" class="text-blue-600 hover:text-blue-900 font-medium text-[11px]">แก้ไข</button>
+                            <button onclick="appEngine.deleteCA(${ca.id})" class="text-rose-600 hover:text-rose-900 font-medium text-[11px]">ลบ</button>
+                        </td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            }
+
+            viewCA(id) {
+                const ca = this.state.correctiveActions.find(c => c.id === id);
+                if(!ca) return;
+                const res = this.state.results.find(r => r.id === ca.result_id);
+                const plan = res ? this.state.plans.find(p => p.id === res.plan_id) : null;
+
+                document.getElementById('caModalContent').innerHTML = `
+                    <div class="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg border">
+                        <div><span class="text-slate-500 text-xs block">การทดสอบ</span><span class="font-bold">${plan ? plan.test_name : '-'}</span></div>
+                        <div><span class="text-slate-500 text-xs block">วันที่บันทึก</span><span class="font-bold">${ca.action_date}</span></div>
+                        <div><span class="text-slate-500 text-xs block">Reagent Lot</span><span>${ca.assay_reagent_lot || '-'}</span></div>
+                        <div><span class="text-slate-500 text-xs block">Sample No.</span><span>${ca.sample_no || '-'}</span></div>
+                    </div>
+                    
+                    <div class="border-t border-slate-200 pt-3">
+                        <span class="text-slate-500 text-xs block mb-1">สาเหตุความล้มเหลว (Cause)</span>
+                        <div class="p-2 bg-rose-50 text-rose-800 rounded border border-rose-100 font-medium">
+                            ${ca.cause_of_failure === 'Other' ? ca.cause_of_failure_other : ca.cause_of_failure}
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <span class="text-slate-500 text-xs block mb-1">การดำเนินการแก้ไข (Action Taken)</span>
+                        <div class="p-2 bg-emerald-50 text-emerald-800 rounded border border-emerald-100 font-medium">
+                            ${ca.corrective_action_taken === 'Other' ? ca.corrective_action_other : ca.corrective_action_taken}
+                        </div>
+                    </div>
+
+                    <div>
+                        <span class="text-slate-500 text-xs block mb-1">รายละเอียดและมาตรการป้องกัน (Narrative)</span>
+                        <p class="text-slate-800 bg-white p-3 border rounded-lg whitespace-pre-line">${ca.action_narrative}</p>
+                    </div>
+
+                    ${ca.image_url ? `
+                    <div>
+                        <span class="text-slate-500 text-xs block mb-1">รูปภาพหลักฐานแนบ</span>
+                        <img src="${ca.image_url}" class="max-h-48 border rounded shadow-sm">
+                    </div>` : ''}
+
+                    <div class="grid grid-cols-2 gap-4 border-t border-slate-200 pt-3 mt-4">
+                        <div><span class="text-slate-500 text-xs block">ผู้บันทึก</span><span>${ca.operator_name}</span></div>
+                        <div><span class="text-slate-500 text-xs block">ผู้ตรวจสอบ</span><span>${ca.supervisor_name || '-'}</span></div>
+                    </div>
+                `;
+                document.getElementById('caDetailModal').classList.remove('hidden');
+                lucide.createIcons();
+            }
+
+            editCA(id) {
+                const ca = this.state.correctiveActions.find(c => c.id === id);
+                if(!ca) return;
+                // CA เชื่อมโยงกับฟอร์ม Result โดยตรง จึงส่งไปยังหน้า Edit Result
+                this.editResult(ca.result_id);
+            }
+
+            deleteCA(id) {
+                if(this.state.currentRole !== 'Admin') {
+                    alert('สิทธิ์ไม่เพียงพอ: เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่สามารถลบรายการ Corrective Action ได้');
+                    return;
+                }
+                if(confirm('ยืนยันที่จะลบข้อมูลปฏิบัติการแก้ไขนี้ (การลบนี้จะมีผลต่อเอกสาร Audit)?')) {
+                    this.state.correctiveActions = this.state.correctiveActions.filter(c => c.id !== id);
+                    this.renderCorrectiveActionsTable();
+                }
+            }
+
+            // ================= MODULE 6 (Reports) =================
+            generateReportPreview() {
+                const sectId = parseInt(document.getElementById('repSection').value);
+                const activeResults = this.state.results.filter(r => !r.is_deleted);
+                
+                const targetResults = activeResults.filter(r => {
+                    const p = this.state.plans.find(pl => pl.id === r.plan_id);
+                    return p && p.section_id === sectId;
+                });
+
+                document.getElementById('repDispSection').innerText = document.getElementById('repSection').options[document.getElementById('repSection').selectedIndex].text;
+                document.getElementById('reportPrintSheet').classList.remove('hidden');
+
+                const total = targetResults.length;
+                const inControl = targetResults.filter(r => r.overall_status === 'In Control').length;
+                const outControl = total - inControl;
+                const pct = total > 0 ? Math.round((inControl/total)*100) : 0;
+
+                document.getElementById('repStatTotal').innerText = total;
+                document.getElementById('repStatIn').innerText = inControl;
+                document.getElementById('repStatOut').innerText = outControl;
+                document.getElementById('repStatPct').innerText = `${pct}%`;
+
+                const tableBody = document.getElementById('reportTableRows');
+                tableBody.innerHTML = '';
+
+                if(targetResults.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="5" class="border p-4 text-center text-slate-400">ไม่พบประวัติสารบบข้อมูลควบคุมสำหรับจัดพิมพ์เอกสารช่วงเวลานี้</td></tr>`;
+                    return;
+                }
+
+                targetResults.forEach(r => {
+                    const plan = this.state.plans.find(p => p.id === r.plan_id);
+                    const vals = this.state.resultValues.filter(v => v.result_id === r.id);
+                    const ca = this.state.correctiveActions.find(c => c.result_id === r.id);
+
+                    let subValsText = '';
+                    vals.forEach(v => {
+                        const currentLvlObj = this.state.planLevels.find(l => l.id === v.level_id);
+                        subValsText += `L${currentLvlObj ? currentLvlObj.level_number : '?'}: ${plan.test_type === 'numeric' ? v.result_value_numeric : v.result_value_text} | `;
+                    });
+
+                    let correctiveNarrative = '-';
+                    if(r.overall_status === 'Out of Control' && ca) {
+                        correctiveNarrative = `<b>สาเหตุ:</b> ${ca.cause_of_failure === 'Other' ? ca.cause_of_failure_other : ca.cause_of_failure}<br><b>ปฏิบัติการแก้ไข:</b> ${ca.action_narrative}`;
+                    }
+
+                    const row = document.createElement('tr');
+                    row.innerHTML = `
+                        <td class="border border-slate-300 p-2">${new Date(r.test_date).toLocaleDateString('th-TH')}</td>
+                        <td class="border border-slate-300 p-2 font-medium">${plan ? plan.test_name : '-'}</td>
+                        <td class="border border-slate-300 p-2">${subValsText}</td>
+                        <td class="border border-slate-300 p-2 text-center font-bold ${r.overall_status==='In Control'?'text-emerald-700':'text-rose-700'}">${r.overall_status}</td>
+                        <td class="border border-slate-300 p-2 text-slate-600 text-[10px]">${correctiveNarrative}</td>
+                    `;
+                    tableBody.appendChild(row);
+                });
+            }
+
+            exportExcelFile() {
+                const sectionName = document.getElementById('repSection').options[document.getElementById('repSection').selectedIndex].text;
+                let csvContent = "data:text/csv;charset=utf-8,%EF%BB%BF";
+                csvContent += `รายงานควบคุมคุณภาพภายในห้องปฏิบัติการ (IQC Report) - สายงาน: ${sectionName}\n`;
+                csvContent += "วันเวลาทดสอบ,ชื่อการทดสอบ,สถานะผลประเมินรวม,ผู้ลงบันทึกข้อมูล\n";
+
+                const sectId = parseInt(document.getElementById('repSection').value);
+                const targetResults = this.state.results.filter(r => {
+                    const p = this.state.plans.find(pl => pl.id === r.plan_id);
+                    return p && p.section_id === sectId && !r.is_deleted;
+                });
+
+                targetResults.forEach(r => {
+                    const plan = this.state.plans.find(p => p.id === r.plan_id);
+                    csvContent += `"${r.test_date}","${plan?plan.test_name:'-'}","${r.overall_status}","${r.operator_name}"\n`;
+                });
+
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `IQC_Report_${sectionName.replace(' ', '_')}_2026.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+			// 1. เพิ่มฟังก์ชันจัดการตรวจสอบ Session ตอนเริ่มต้น
+            init() {
+                lucide.createIcons();
+                this.checkSession();
+                // (โค้ดอื่นๆ ของ init เดิม จะถูกเรียกหลังจากล็อกอินสำเร็จ)
+            }
+
+            checkSession() {
+                const sessionUser = localStorage.getItem('iqc_session_user');
+                if (sessionUser) {
+                    this.state.currentUser = JSON.parse(sessionUser);
+                    this.state.currentRole = this.state.currentUser.role;
+                    document.getElementById('loginScreen').classList.add('hidden');
+                    this.setupAppAfterLogin();
+                } else {
+                    document.getElementById('loginScreen').classList.remove('hidden');
+                }
+            }
+
+            setupAppAfterLogin() {
+                this.updateCurrentUserDisplay();
+                
+                // เปิดปิดเมนู Admin ตามสิทธิ์
+                if (this.state.currentRole === 'Admin') {
+                    document.getElementById('btn-menu-user-management').classList.remove('hidden');
+                } else {
+                    document.getElementById('btn-menu-user-management').classList.add('hidden');
+                }
+
+                // เรียกใช้งานฟังก์ชันเริ่มต้นระบบ
+                this.renderDashboard();
+                this.generatePlanLevelInputs(2);
+                this.populateTestDropdowns();
+            }
+
+            // 2. ฟังก์ชัน Login & Logout
+            async handleLogin(e) {
+                e.preventDefault();
+                const u = document.getElementById('loginUsername').value;
+                const p = document.getElementById('loginPassword').value;
+                const errorMsg = document.getElementById('loginErrorMsg');
+                
+                this.showLoader();
+                try {
+                    // ดึงข้อมูลจากตาราง system_users (จำลองแบบไม่ใช้ Supabase Auth)
+                    const { data, error } = await dbClient
+                        .from('system_users')
+                        .select('*')
+                        .eq('username', u)
+                        .eq('password', p)
+                        .eq('is_active', true)
+                        .single();
+
+                    if (error || !data) {
+                        errorMsg.classList.remove('hidden');
+                    } else {
+                        errorMsg.classList.add('hidden');
+                        
+                        // เก็บ Session ลง Browser
+                        const userData = { id: data.id, username: data.username, full_name: data.full_name, role: data.role };
+                        localStorage.setItem('iqc_session_user', JSON.stringify(userData));
+                        
+                        this.state.currentUser = userData;
+                        this.state.currentRole = data.role;
+                        
+                        document.getElementById('loginScreen').classList.add('hidden');
+                        document.getElementById('customLoginForm').reset();
+                        
+                        this.setupAppAfterLogin();
+                    }
+                } catch (err) {
+                    console.error('Login error:', err);
+                    errorMsg.classList.remove('hidden');
+                }
+                this.hideLoader();
+            }
+
+            handleLogout() {
+                if (confirm('คุณต้องการออกจากระบบใช่หรือไม่?')) {
+                    localStorage.removeItem('iqc_session_user');
+                    this.state.currentUser = null;
+                    this.state.currentRole = null;
+                    document.getElementById('loginScreen').classList.remove('hidden');
+                }
+            }
+
+            // ปรับปรุงฟังก์ชันแสดงชื่อเดิม ให้ดึงจากข้อมูลที่ล็อกอิน
+            updateCurrentUserDisplay() {
+                const user = this.state.currentUser;
+                if (!user) return;
+                
+                // อัปเดตใน Sidebar ใหม่
+                if (document.getElementById('sidebarUserName')) document.getElementById('sidebarUserName').innerText = user.full_name;
+                if (document.getElementById('sidebarUserRole')) document.getElementById('sidebarUserRole').innerText = user.role;
+                
+                // อัปเดตใน Header ขวาบน
+                if (document.getElementById('currentUserRoleDisp')) document.getElementById('currentUserRoleDisp').innerText = `Role: ${user.role}`;
+                if (document.getElementById('currentUserNameDisp')) document.getElementById('currentUserNameDisp').innerText = user.full_name;
+            }
+
+            // 3. ฟังก์ชัน CRUD สำหรับจัดการ User (เมนู Admin)
+            async loadUserManagement() {
+                if (this.state.currentRole !== 'Admin') return;
+                this.showLoader();
+                const { data, error } = await dbClient.from('system_users').select('*').order('created_at', { ascending: false });
+                
+                const tbody = document.getElementById('userManagementTableBody');
+                tbody.innerHTML = '';
+                
+                if (data && !error) {
+                    data.forEach(u => {
+                        const roleColor = u.role === 'Admin' ? 'bg-purple-100 text-purple-800' : (u.role === 'Supervisor' ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-800');
+                        const statusColor = u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800';
+                        
+                        tbody.innerHTML += `
+                            <tr class="hover:bg-slate-50">
+                                <td class="p-3 font-medium">${u.username}</td>
+                                <td class="p-3">${u.full_name}</td>
+                                <td class="p-3"><span class="px-2 py-1 rounded text-xs font-semibold ${roleColor}">${u.role}</span></td>
+                                <td class="p-3 text-center"><span class="px-2 py-1 rounded text-xs ${statusColor}">${u.is_active ? 'Active' : 'Inactive'}</span></td>
+                                <td class="p-3 text-right">
+                                    <button onclick='appEngine.editUser(${JSON.stringify(u)})' class="text-blue-600 hover:text-blue-900 text-xs font-medium mr-2">แก้ไข</button>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                }
+                this.hideLoader();
+                lucide.createIcons();
+            }
+
+            openUserModal() {
+                document.getElementById('adminUserForm').reset();
+                document.getElementById('adminUserId').value = '';
+                document.getElementById('userModalTitle').innerText = 'เพิ่มบัญชีผู้ใช้งานใหม่';
+                document.getElementById('adminPassword').setAttribute('required', 'required');
+                document.getElementById('userFormModal').classList.remove('hidden');
+            }
+
+            editUser(user) {
+                document.getElementById('adminUserId').value = user.id;
+                document.getElementById('adminUsername').value = user.username;
+                document.getElementById('adminFullName').value = user.full_name;
+                document.getElementById('adminRole').value = user.role;
+                document.getElementById('adminIsActive').value = user.is_active;
+                
+                document.getElementById('userModalTitle').innerText = `แก้ไขผู้ใช้: ${user.username}`;
+                document.getElementById('adminPassword').removeAttribute('required'); // ตอนแก้ ไม่บังคับเปลี่ยนรหัส
+                
+                document.getElementById('userFormModal').classList.remove('hidden');
+            }
+
+            async saveUser(e) {
+                e.preventDefault();
+                const id = document.getElementById('adminUserId').value;
+                const payload = {
+                    username: document.getElementById('adminUsername').value,
+                    full_name: document.getElementById('adminFullName').value,
+                    role: document.getElementById('adminRole').value,
+                    is_active: document.getElementById('adminIsActive').value === 'true'
+                };
+                
+                const pwd = document.getElementById('adminPassword').value;
+                if (pwd) payload.password = pwd; // อัปเดตรหัสเฉพาะเมื่อมีการพิมพ์ใหม่
+
+                this.showLoader();
+                if (id) {
+                    await dbClient.from('system_users').update(payload).eq('id', id);
+                } else {
+                    await dbClient.from('system_users').insert([payload]);
+                }
+                
+                document.getElementById('userFormModal').classList.add('hidden');
+                this.loadUserManagement();
+                this.hideLoader();
+            }
+
+            // อย่าลืมอัปเดตฟังก์ชัน switchMenu เดิม ให้รองรับหน้า user-management ด้วยนะครับ
+            switchMenu(menuKey) {
+                const viewIds = ['view-dashboard', 'view-plan', 'view-log-result', 'view-data-analysis', 'view-corrective-actions', 'view-reports', 'view-user-management'];
+                viewIds.forEach(id => {
+                    const el = document.getElementById(id);
+                    if(el) el.classList.add('hidden');
+                });
+                
+                const navButtons = ['btn-menu-dashboard', 'btn-menu-plan', 'btn-menu-log-result', 'btn-menu-data-analysis', 'btn-menu-corrective-actions', 'btn-menu-reports', 'btn-menu-user-management'];
+                navButtons.forEach(btn => {
+                    const el = document.getElementById(btn);
+                    if(el) el.classList.remove('sidebar-active');
+                });
+
+                const viewEl = document.getElementById(`view-${menuKey}`);
+                const btnEl = document.getElementById(`btn-menu-${menuKey}`);
+                if(viewEl) viewEl.classList.remove('hidden');
+                if(btnEl) btnEl.classList.add('sidebar-active');
+
+                // กำหนด Title Header
+                const titles = {
+                    'dashboard': 'แดชบอร์ดภาพรวมการควบคุมคุณภาพ',
+                    'plan': 'การจัดการแผนและเกณฑ์ควบคุม',
+                    'log-result': 'งานบันทึกผลการทดสอบ',
+                    'data-analysis': 'วิเคราะห์ผลทางสถิติ',
+                    'corrective-actions': 'บันทึกปฏิบัติการแก้ไข (CA)',
+                    'reports': 'รายงาน & การส่งออกข้อมูล',
+                    'user-management': 'จัดการผู้ใช้งานระบบ (Admin Only)'
+                };
+                document.getElementById('currentPageTitle').innerText = titles[menuKey] || '';
+
+                if (menuKey === 'dashboard') this.renderDashboard();
+                if (menuKey === 'plan') this.renderPlansTable();
+                if (menuKey === 'log-result') { this.populateTestDropdowns(); this.renderSectionLogsTable(); }
+                if (menuKey === 'data-analysis') { this.populateAnalysisDropdowns(); }
+                if (menuKey === 'corrective-actions') { this.renderCorrectiveActionsTable(); }
+                if (menuKey === 'user-management') { this.loadUserManagement(); }
+            }
+        }
+
+        const appEngine = new IqcApplicationEngine();
+        window.addEventListener('DOMContentLoaded', () => {
+            appEngine.init();
+        });
+    </script>
+</body>
+</html>
